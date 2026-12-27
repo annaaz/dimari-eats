@@ -48,10 +48,8 @@ create table if not exists dimari_batches (
   chicken_cost_per_g numeric(20, 10) not null check (chicken_cost_per_g > 0),
   isian_cost numeric(20, 4) not null check (isian_cost >= 0),
   skin_cost numeric(20, 4) not null check (skin_cost >= 0),
-  ingredient_breakdown jsonb,
   estimated boolean not null default false
 );
-alter table dimari_batches add column if not exists ingredient_breakdown jsonb;
 create index if not exists dimari_batches_made_on_idx on dimari_batches (made_on desc);
 
 create table if not exists dimari_batch_print_runs (

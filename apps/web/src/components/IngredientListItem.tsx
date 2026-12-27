@@ -95,7 +95,7 @@ export default function IngredientListItem({
 
   return (
     <li className="py-3">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2">
         <div className="flex min-w-0 items-center gap-3">
           {leading}
           <div className="min-w-0">

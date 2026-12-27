@@ -54,8 +54,14 @@ HANDOFF.md        module breakdown, rules, mapping, tickets
 - A purchase updates the master price (latest purchase wins). Swap the rule in `recordPurchase`.
 - Units are validated per item kind (weight: kg/ons/gr, liquid: L/ml, count: pcs).
 
-## Moving from local PostgreSQL to Supabase (future)
-1. Apply `db/001_initial.sql` then `db/002_prototype_alignment.sql`.
-2. Re-implement `lib/db.ts` + `services.ts` as Postgres functions (`record_purchase`, `save_batch`, see HANDOFF.md) and call them with `@supabase/supabase-js` from the server actions. Keep zod validation and the domain package.
-3. Add auth + RLS (staff = branch, kitchen = batches, owner = prices and history).
+## Vercel with Supabase PostgreSQL
+The app already uses the PostgreSQL `pg` driver and reads `DATABASE_URL`; a Supabase client library is not needed. Keep `apps/web/.env.local` pointed at local PostgreSQL for development.
+
+1. In the Supabase Dashboard, open **SQL Editor** and run `db/local_app_schema.sql`. This creates the tables used by the current app. Do not use `db/001_initial.sql` or `db/002_prototype_alignment.sql`; those are for a separate, future Supabase schema.
+2. In Supabase **Connect**, choose **Transaction pooler** and copy its full connection URI. Vercel runs serverless functions, so use the pooler URI rather than the direct `db.<project-ref>.supabase.co:5432` connection shown in the direct-connection settings. The pooler host and username are different; copy them exactly instead of constructing them.
+3. In Vercel **Project Settings → Environment Variables**, set `DATABASE_URL` to that URI for **Production**. Add the database password only in Vercel's secret field; percent-encode reserved characters in the URI password. Never commit it, put it in a `NEXT_PUBLIC_` variable, or share it in chat. Redeploy after saving the variable.
+4. Creating the schema does not transfer rows. To move current local records, migrate the live PostgreSQL data separately with `pg_dump` and `pg_restore`; `db:import` reads the JSON backup (or seed data), not the current live PostgreSQL database.
+
+The app has no authentication yet. Do not expose production data on a public Vercel deployment until access control is added.
+
 Known gaps: no auth, no stock ledger/transfers, no overhead (gas, electricity, labour) in HPP, single-file JSON store is not safe for concurrent writers.

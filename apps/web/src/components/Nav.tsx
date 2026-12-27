@@ -3,10 +3,10 @@ import { usePathname } from 'next/navigation';
 import PeriodLink from './PeriodLink';
 
 const tabs = [
-  { href: '/', label: 'Beranda', icon: 'home' },
-  { href: '/master', label: 'Master bahan', icon: 'ingredients' },
-  { href: '/batch/new', label: 'Batch produksi', icon: 'production' },
-  { href: '/history', label: 'Riwayat produksi', icon: 'history' },
+  { href: '/', label: 'Beranda', shortLabel: 'Home', icon: 'home' },
+  { href: '/master', label: 'Master bahan', shortLabel: 'Bahan', icon: 'ingredients' },
+  { href: '/batch/new', label: 'Batch produksi', shortLabel: 'Produksi', icon: 'production' },
+  { href: '/history', label: 'Riwayat produksi', shortLabel: 'History', icon: 'history' },
 ] as const;
 
 function NavIcon({ name }: { name: (typeof tabs)[number]['icon'] }) {
@@ -22,17 +22,16 @@ function NavIcon({ name }: { name: (typeof tabs)[number]['icon'] }) {
       )}
       {name === 'ingredients' && (
         <g>
-          <path d="M4 10h16l-1.4 10H5.4L4 10z" fill="currentColor" fillOpacity=".08" />
-          <path d="M3 10h18M7 10V8a5 5 0 0 1 10 0v2" />
-          <path d="M8 13v4m4-4v4m4-4v4" />
-          <path d="M10 7c-.2-2 1.4-3.1 3-4 .5 1.8-.2 3.2-1.7 4" stroke="#cdb66f" />
+          <path d="m4 7 8-3 8 3v10l-8 3-8-3V7z" fill="currentColor" fillOpacity=".08" />
+          <path d="m4 7 8 4 8-4M12 11v9" />
+          <path d="M12 4v7m-4-4.5 8 4" stroke="#cdb66f" />
         </g>
       )}
       {name === 'production' && (
         <g>
-          <path d="M6 10h12l-1 9H7l-1-9z" fill="currentColor" fillOpacity=".08" />
-          <path d="M4 10h16M8 10V8a4 4 0 0 1 8 0v2M5 13H3m16 0h2M9 21h6" />
-          <path d="M9 5c-1-1 1-1.5 0-2.5m6 2.5c-1-1 1-1.5 0-2.5" stroke="#cdb66f" />
+          <path d="M6 3h4l1 8H5l1-8z" fill="currentColor" fillOpacity=".08" />
+          <path d="M5 11h6m-3 0v10M17 3c-2 1.5-3 3.2-3 5a3 3 0 0 0 6 0c0-1.8-1-3.5-3-5Zm0 8v10" />
+          <path d="M7 5h2" stroke="#cdb66f" />
         </g>
       )}
       {name === 'history' && (
@@ -48,14 +47,16 @@ function NavIcon({ name }: { name: (typeof tabs)[number]['icon'] }) {
 
 export default function Nav() {
   const path = usePathname();
+  if (path === '/login') return null;
   return (
     <nav aria-label="Navigasi utama" className="grid grid-cols-4 gap-px border border-amber-100 bg-white p-px dark:border-neutral-800 dark:bg-neutral-900">
-      {tabs.map(({ href, label, icon }) => {
+      {tabs.map(({ href, label, shortLabel, icon }) => {
         const active = href === '/' ? path === '/' : path.startsWith(href);
         return (
         <PeriodLink key={href} href={href} aria-label={label} aria-current={active ? 'page' : undefined} title={label}
-          className={`flex h-12 items-center justify-center transition-colors ${active ? 'bg-red-700 text-white' : 'bg-amber-50 text-neutral-600 hover:bg-amber-100 hover:text-red-700'}`}>
+          className={`flex h-14 flex-col items-center justify-center gap-1 transition-colors ${active ? 'bg-red-700 text-white' : 'bg-amber-50 text-neutral-600 hover:bg-amber-100 hover:text-red-700'}`}>
           <NavIcon name={icon} />
+          <span className="text-[10px] font-semibold leading-none">{shortLabel}</span>
         </PeriodLink>
         );
       })}

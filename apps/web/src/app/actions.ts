@@ -2,6 +2,7 @@
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { mutate } from '@/lib/db';
+import { getSession } from '@/lib/auth';
 import { addItem, completeBatchDraft, deleteBatch, deleteBatchDraft, recordBatchDraftPrint, recordPurchase, saveBatch, saveBatchDraft, updateBatch, updateItem, UserError } from '@/lib/services';
 
 const pos = (m = 'Harus lebih dari 0') => z.number({ message: 'Isi angka yang valid' }).positive(m);
@@ -39,6 +40,9 @@ const batchUpdateSchema = z.object({
   printRuns: z.array(printRunSchema).optional(),
 });
 const draftIdSchema = z.string().uuid();
+const requireSession = async () => {
+  if (!(await getSession())) throw new UserError('Sesi login berakhir. Silakan masuk kembali.');
+};
 const fail = (e: unknown) => ({
   ok: false as const,
   error: e instanceof UserError ? e.message : e instanceof z.ZodError ? (e.issues[0]?.message ?? 'Input tidak valid') : e instanceof Error ? e.message : 'Terjadi kesalahan',
@@ -46,6 +50,7 @@ const fail = (e: unknown) => ({
 
 export async function recordPurchaseAction(raw: unknown) {
   try {
+    await requireSession();
     const i = purchaseSchema.parse(raw);
     const p = await mutate((db) => recordPurchase(db, i));
     revalidatePath('/master');
@@ -54,6 +59,7 @@ export async function recordPurchaseAction(raw: unknown) {
 }
 export async function addItemAction(raw: unknown) {
   try {
+    await requireSession();
     const i = itemSchema.parse(raw);
     await mutate((db) => addItem(db, i));
     revalidatePath('/master');
@@ -62,6 +68,7 @@ export async function addItemAction(raw: unknown) {
 }
 export async function updateItemAction(raw: unknown) {
   try {
+    await requireSession();
     const i = itemUpdateSchema.parse(raw);
     await mutate((db) => updateItem(db, i));
     revalidatePath('/master');
@@ -72,6 +79,7 @@ export async function updateItemAction(raw: unknown) {
 }
 export async function saveBatchAction(raw: unknown) {
   try {
+    await requireSession();
     const i = batchSchema.parse(raw);
     const b = await mutate((db) => saveBatch(db, i));
     revalidatePath('/history'); revalidatePath('/batch/new');
@@ -80,6 +88,7 @@ export async function saveBatchAction(raw: unknown) {
 }
 export async function saveBatchDraftAction(raw: unknown) {
   try {
+    await requireSession();
     const i = batchDraftSchema.parse(raw);
     const draft = await mutate((db) => saveBatchDraft(db, i));
     revalidatePath('/batch/new');
@@ -89,6 +98,7 @@ export async function saveBatchDraftAction(raw: unknown) {
 }
 export async function completeBatchDraftAction(raw: unknown) {
   try {
+    await requireSession();
     const i = completeDraftSchema.parse(raw);
     const batch = await mutate((db) => completeBatchDraft(db, i));
     revalidatePath('/batch/new');
@@ -99,6 +109,7 @@ export async function completeBatchDraftAction(raw: unknown) {
 }
 export async function recordBatchDraftPrintAction(raw: unknown) {
   try {
+    await requireSession();
     const i = draftPrintSchema.parse(raw);
     const draft = await mutate((db) => recordBatchDraftPrint(db, i));
     revalidatePath('/batch/new');
@@ -108,6 +119,7 @@ export async function recordBatchDraftPrintAction(raw: unknown) {
 }
 export async function deleteBatchAction(raw: unknown) {
   try {
+    await requireSession();
     const batchId = batchIdSchema.parse(raw);
     await mutate((db) => deleteBatch(db, batchId));
     revalidatePath('/history');
@@ -118,6 +130,7 @@ export async function deleteBatchAction(raw: unknown) {
 }
 export async function updateBatchAction(raw: unknown) {
   try {
+    await requireSession();
     const i = batchUpdateSchema.parse(raw);
     await mutate((db) => updateBatch(db, i));
     revalidatePath('/history');
@@ -128,6 +141,7 @@ export async function updateBatchAction(raw: unknown) {
 }
 export async function deleteBatchDraftAction(raw: unknown) {
   try {
+    await requireSession();
     const draftId = draftIdSchema.parse(raw);
     await mutate((db) => deleteBatchDraft(db, draftId));
     revalidatePath('/batch/new');

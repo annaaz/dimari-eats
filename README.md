@@ -16,7 +16,18 @@ npm run build && npm start
 ## Phone access and installation
 For local testing, keep the computer and phone on the same Wi-Fi and run `npm run dev:lan`. Find the computer's Wi-Fi IP in macOS **System Settings → Wi-Fi → Details → TCP/IP**, then open `http://<computer-ip>:3000` on the phone. On the computer, use the same address or `http://localhost:3000`. The dev server allows the `192.168.1.*` subnet for hot reload; if your Wi-Fi uses a different subnet, update `allowedDevOrigins` in `apps/web/next.config.ts`. The computer, app server, and local PostgreSQL must remain running.
 
-The app includes a PWA manifest and app icons. On iPhone, open the site in Safari, tap **Share → Add to Home Screen**. On Android, open it in Chrome, tap **⋮ → Install app** or **Add to Home screen**. Browsers may allow LAN access over HTTP but restrict PWA installation; for reliable installation, serve the app over HTTPS. Do not expose the unauthenticated local app or database to the public internet.
+The app includes a PWA manifest and app icons. On iPhone, open the site in Safari, tap **Share → Add to Home Screen**. On Android, open it in Chrome, tap **⋮ → Install app** or **Add to Home screen**. Browsers may allow LAN access over HTTP but restrict PWA installation; for reliable installation, serve the app over HTTPS. Do not expose the local PostgreSQL database to the public internet.
+
+## Login accounts (no auth database)
+The app has Owner and Employee login accounts. Passwords are read from server-only environment variables, and sessions are signed and stored in an HTTP-only cookie; no auth tables or user records are created. Both roles currently have the same app permissions.
+
+Set these variables in `apps/web/.env.local` for local development and in Vercel **Project Settings → Environment Variables** for deployment:
+```text
+OWNER_PASSWORD=<strong owner password>
+EMPLOYEE_PASSWORD=<strong employee password>
+AUTH_SECRET=<random secret of at least 32 bytes>
+```
+Generate `AUTH_SECRET` with `openssl rand -base64 32`. Keep all three values secret; never commit them or use `NEXT_PUBLIC_` variable names. Configure them for Production and redeploy on Vercel. Login sessions expire after 12 hours; use **Keluar** to end a session.
 
 ## Local PostgreSQL
 The app uses a local PostgreSQL database. On macOS with Homebrew, start the existing PostgreSQL 17 cluster and create the database once:
@@ -62,6 +73,4 @@ The app already uses the PostgreSQL `pg` driver and reads `DATABASE_URL`; a Supa
 3. In Vercel **Project Settings → Environment Variables**, set `DATABASE_URL` to that URI for **Production**. Add the database password only in Vercel's secret field; percent-encode reserved characters in the URI password. Never commit it, put it in a `NEXT_PUBLIC_` variable, or share it in chat. Redeploy after saving the variable.
 4. Creating the schema does not transfer rows. To move current local records, migrate the live PostgreSQL data separately with `pg_dump` and `pg_restore`; `db:import` reads the JSON backup (or seed data), not the current live PostgreSQL database.
 
-The app has no authentication yet. Do not expose production data on a public Vercel deployment until access control is added.
-
-Known gaps: no auth, no stock ledger/transfers, no overhead (gas, electricity, labour) in HPP, single-file JSON store is not safe for concurrent writers.
+Known gaps: no stock ledger/transfers, no overhead (gas, electricity, labour) in HPP, single-file JSON store is not safe for concurrent writers.

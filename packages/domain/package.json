@@ -1,0 +1,1 @@
+{"name":"@dimari/domain","version":"0.1.0","type":"module","main":"src/index.ts","scripts":{"test":"tsx --test test/*.test.ts","typecheck":"tsc --noEmit"},"devDependencies":{"@types/node":"^26.6.12","tsx":"^4.23.16","typescript":"^7.1.2"}}

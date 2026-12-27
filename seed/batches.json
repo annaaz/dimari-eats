@@ -1,0 +1,27 @@
+[
+  {
+    "code": "B001",
+    "madeOn": "2026-12-07",
+    "supplier": "UD",
+    "rawG": 12000,
+    "usableG": 8229,
+    "usedG": 8200,
+    "chickenTotalCost": 420000,
+    "pcs": 462,
+    "isianCost": 536615,
+    "estimated": false
+  },
+  {
+    "code": "B002",
+    "madeOn": "2026-12-14",
+    "supplier": "UD",
+    "rawG": 13000,
+    "usableG": 8672,
+    "usedG": 8672,
+    "chickenTotalCost": 468000,
+    "pcs": 476,
+    "isianCost": 595952,
+    "estimated": true,
+    "note": "cost estimated from HPP/porsi in sheet"
+  }
+]

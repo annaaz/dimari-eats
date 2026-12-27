@@ -1,0 +1,7 @@
+node_modules
+.next
+apps/web/data
+apps/web/.env.local
+*.tsbuildinfo
+.DS_Store
+dimari_*.csv

@@ -1,0 +1,27 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --color-red-600: #a51d24;
+  --color-red-700: #8f1117;
+  --color-red-800: #760c12;
+  --color-red-950: #3b080b;
+  --color-amber-50: #fbf7ef;
+  --color-amber-100: #f2e9d5;
+  --color-amber-300: #cdb66f;
+}
+
+:root { color-scheme: light; }
+body { @apply text-neutral-900; background-color: #fbf7ef; }
+*, *::before, *::after { border-radius: 0 !important; }
+
+@keyframes loading-slide {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(300%); }
+}
+
+.loading-indicator { animation: loading-slide 1.2s ease-in-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .loading-indicator { animation: none; width: 100%; }
+}

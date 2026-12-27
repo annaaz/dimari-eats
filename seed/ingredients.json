@@ -1,0 +1,138 @@
+[
+  {
+    "name": "Tapioka",
+    "kind": "weight",
+    "baseUnit": "gr",
+    "pricePerBase": 20.136,
+    "gramsPerKgChicken": 125,
+    "costGroup": "isian"
+  },
+  {
+    "name": "Labu Siam",
+    "kind": "weight",
+    "baseUnit": "gr",
+    "pricePerBase": 10,
+    "gramsPerKgChicken": 72,
+    "costGroup": "isian"
+  },
+  {
+    "name": "Wortel",
+    "kind": "weight",
+    "baseUnit": "gr",
+    "pricePerBase": 16,
+    "gramsPerKgChicken": 20,
+    "costGroup": "isian"
+  },
+  {
+    "name": "Bawang Putih",
+    "kind": "weight",
+    "baseUnit": "gr",
+    "pricePerBase": 24,
+    "gramsPerKgChicken": 40,
+    "costGroup": "isian"
+  },
+  {
+    "name": "Margarin",
+    "kind": "weight",
+    "baseUnit": "gr",
+    "pricePerBase": 34.5,
+    "gramsPerKgChicken": 5,
+    "costGroup": "isian"
+  },
+  {
+    "name": "Putih Telur",
+    "kind": "weight",
+    "baseUnit": "gr",
+    "pricePerBase": 24.5,
+    "gramsPerKgChicken": 40,
+    "costGroup": "isian"
+  },
+  {
+    "name": "Daun Bawang",
+    "kind": "weight",
+    "baseUnit": "gr",
+    "pricePerBase": 25,
+    "gramsPerKgChicken": 10,
+    "costGroup": "isian"
+  },
+  {
+    "name": "Saus Tiram",
+    "kind": "liquid",
+    "baseUnit": "ml",
+    "pricePerBase": 67.666,
+    "gramsPerKgChicken": 25,
+    "costGroup": "isian"
+  },
+  {
+    "name": "Kecap Asin",
+    "kind": "liquid",
+    "baseUnit": "ml",
+    "pricePerBase": 55.305,
+    "gramsPerKgChicken": 25,
+    "costGroup": "isian"
+  },
+  {
+    "name": "Minyak Wijen",
+    "kind": "liquid",
+    "baseUnit": "ml",
+    "pricePerBase": 64.862,
+    "gramsPerKgChicken": 25,
+    "costGroup": "isian"
+  },
+  {
+    "name": "Garam",
+    "kind": "weight",
+    "baseUnit": "gr",
+    "pricePerBase": 9.17,
+    "gramsPerKgChicken": 8.4,
+    "costGroup": "isian"
+  },
+  {
+    "name": "Gula",
+    "kind": "weight",
+    "baseUnit": "gr",
+    "pricePerBase": 18,
+    "gramsPerKgChicken": 30,
+    "costGroup": "isian"
+  },
+  {
+    "name": "Totole",
+    "kind": "weight",
+    "baseUnit": "gr",
+    "pricePerBase": 120,
+    "gramsPerKgChicken": 5.5,
+    "costGroup": "isian"
+  },
+  {
+    "name": "Knor",
+    "kind": "weight",
+    "baseUnit": "gr",
+    "pricePerBase": 81.667,
+    "gramsPerKgChicken": 12,
+    "costGroup": "isian"
+  },
+  {
+    "name": "Atom",
+    "kind": "weight",
+    "baseUnit": "gr",
+    "pricePerBase": 123.571,
+    "gramsPerKgChicken": 5,
+    "costGroup": "isian"
+  },
+  {
+    "name": "Lada",
+    "kind": "weight",
+    "baseUnit": "gr",
+    "pricePerBase": 372.84,
+    "gramsPerKgChicken": 3.9,
+    "costGroup": "isian"
+  },
+  {
+    "name": "Kulit Dimsum",
+    "kind": "count",
+    "baseUnit": "pcs",
+    "pricePerBase": 117,
+    "gramsPerKgChicken": 0,
+    "costGroup": "skin"
+  }
+]

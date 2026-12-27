@@ -6,7 +6,9 @@ const tabs = [
   { href: '/', label: 'Beranda', shortLabel: 'Home', icon: 'home' },
   { href: '/master', label: 'Master bahan', shortLabel: 'Bahan', icon: 'ingredients' },
   { href: '/batch/new', label: 'Batch produksi', shortLabel: 'Produksi', icon: 'production' },
-  { href: '/history', label: 'Riwayat produksi', shortLabel: 'History', icon: 'history' },
+    { href: '/history', label: 'Riwayat produksi', shortLabel: 'History', icon: 'history' },
+  { href: '/mentai', label: 'Mentai & Packages', shortLabel: 'Mentai', icon: 'sauce' },
+  { href: '/hpp-final', label: 'HPP Final Mentai', shortLabel: 'HPP Final', icon: 'final' },
 ] as const;
 
 function NavIcon({ name }: { name: (typeof tabs)[number]['icon'] }) {
@@ -18,6 +20,13 @@ function NavIcon({ name }: { name: (typeof tabs)[number]['icon'] }) {
           <path d="M5 9v11h14V9" fill="currentColor" fillOpacity=".08" />
           <path d="M9 20v-6h6v6" fill="#cdb66f" />
           <path d="M4 10 12 4l8 6" stroke="#cdb66f" />
+        </g>
+      )}
+      {name === 'final' && (
+        <g>
+          <path d="M4 6h16v14H4z" fill="currentColor" fillOpacity=".08" />
+          <path d="M8 10h8M8 14h3m3 0h2m-8 3h8" />
+          <path d="m16 3 2 2-2 2" stroke="#cdb66f" />
         </g>
       )}
       {name === 'ingredients' && (
@@ -32,6 +41,12 @@ function NavIcon({ name }: { name: (typeof tabs)[number]['icon'] }) {
           <path d="M6 3h4l1 8H5l1-8z" fill="currentColor" fillOpacity=".08" />
           <path d="M5 11h6m-3 0v10M17 3c-2 1.5-3 3.2-3 5a3 3 0 0 0 6 0c0-1.8-1-3.5-3-5Zm0 8v10" />
           <path d="M7 5h2" stroke="#cdb66f" />
+        </g>
+      )}
+      {name === 'sauce' && (
+        <g>
+          <path d="M4 13h16l-2 7H6l-2-7Z" fill="currentColor" fillOpacity=".08" />
+          <path d="M3 13h18M7 10c-1-2 1-3 0-5m5 5c-1-2 1-3 0-5m5 5c-1-2 1-3 0-5m-9 12h8" />
         </g>
       )}
       {name === 'history' && (
@@ -49,7 +64,7 @@ export default function Nav() {
   const path = usePathname();
   if (path === '/login') return null;
   return (
-    <nav aria-label="Navigasi utama" className="grid grid-cols-4 gap-px border border-amber-100 bg-white p-px dark:border-neutral-800 dark:bg-neutral-900">
+    <nav aria-label="Navigasi utama" className="grid grid-cols-6 gap-px border border-amber-100 bg-white p-px dark:border-neutral-800 dark:bg-neutral-900">
       {tabs.map(({ href, label, shortLabel, icon }) => {
         const active = href === '/' ? path === '/' : path.startsWith(href);
         return (

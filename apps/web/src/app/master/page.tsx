@@ -87,7 +87,7 @@ export default async function MasterPage({ searchParams }: { searchParams: Promi
     <>
       <Card>
         <h2 className="mb-1 font-bold">Master bahan</h2>
-        <Hint>Harga dan status bahan menampilkan kondisi terkini, tidak berubah mengikuti filter tanggal.</Hint>
+        <Hint>Harga saat ini dibanding acuan awal. Ikon merah berarti naik, hijau turun, dan amber stabil (perubahan maksimal 0,5%). Status tidak mengikuti filter tanggal.</Hint>
         <div className="mt-3 max-w-sm">
           <MasterSort value={sort} />
         </div>

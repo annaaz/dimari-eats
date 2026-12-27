@@ -11,7 +11,7 @@ export default async function NewBatchPage() {
   const skin = db.items.find((item) => item.costGroup === 'skin');
   return (
     <BatchWizard
-      items={db.items.filter((i) => i.costGroup === 'isian').map(({ id, name, kind, pricePerBase, gramsPerKgChicken }) => ({ id, name, kind, pricePerBase, gramsPerKgChicken }))}
+      items={db.items.filter((i) => i.costGroup === 'isian').map(({ id, name, kind, pricePerBase, basePrice, gramsPerKgChicken, pricedOn }) => ({ id, name, kind, pricePerBase, basePrice, gramsPerKgChicken, pricedOn }))}
       skinPrice={skin?.pricePerBase ?? 0}
       skinName={skin?.name ?? 'Kulit'}
       suppliers={db.suppliers}

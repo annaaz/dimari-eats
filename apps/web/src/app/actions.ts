@@ -1,9 +1,11 @@
 'use server';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
-import { mutate } from '@/lib/db';
+import { mutate, saveFinalHppConfig, saveMentaiRecipe } from '@/lib/db';
 import { getSession } from '@/lib/auth';
 import { addItem, completeBatchDraft, deleteBatch, deleteBatchDraft, recordBatchDraftPrint, recordPurchase, saveBatch, saveBatchDraft, updateBatch, updateItem, UserError } from '@/lib/services';
+import { defaultMentaiRecipe } from '@/lib/mentai';
+import { defaultFinalHppConfig } from '@/lib/final-mentai';
 
 const pos = (m = 'Harus lebih dari 0') => z.number({ message: 'Isi angka yang valid' }).positive(m);
 const purchaseSchema = z.object({ itemId: z.string().min(1), totalPaid: pos(), qtyReceived: pos(), unit: z.enum(['gr', 'ons', 'kg', 'ml', 'L', 'pcs']) });
@@ -40,6 +42,39 @@ const batchUpdateSchema = z.object({
   printRuns: z.array(printRunSchema).optional(),
 });
 const draftIdSchema = z.string().uuid();
+const mentaiRecipeSchema = z.object({
+  yieldGrams: z.number({ message: 'Hasil saus harus berupa angka' }).finite().positive('Hasil saus harus lebih dari 0'),
+  ingredients: z.array(z.object({
+    id: z.string().min(1).max(60),
+    recipeQty: z.number({ message: 'Takaran harus berupa angka' }).finite().min(0, 'Takaran tidak boleh negatif'),
+    packageQty: z.number({ message: 'Ukuran kemasan harus berupa angka' }).finite().positive('Ukuran kemasan harus lebih dari 0'),
+    packagePrice: z.number({ message: 'Harga kemasan harus berupa angka' }).finite().min(0, 'Harga kemasan tidak boleh negatif'),
+  })).length(defaultMentaiRecipe.ingredients.length),
+  portions: z.array(z.object({
+    id: z.string().min(1).max(60),
+    pcs: z.number({ message: 'Jumlah pcs harus berupa angka' }).int('Jumlah pcs harus bilangan bulat').positive('Jumlah pcs harus lebih dari 0'),
+    sauceGrams: z.number({ message: 'Takaran saus harus berupa angka' }).finite().min(0, 'Takaran saus tidak boleh negatif'),
+  })).length(defaultMentaiRecipe.portions.length),
+  toppings: z.array(z.object({
+    id: z.string().min(1).max(60),
+    pricePerPc: z.number({ message: 'Harga topping harus berupa angka' }).finite().min(0, 'Harga topping tidak boleh negatif'),
+  })).length(defaultMentaiRecipe.toppings.length),
+});
+const finalHppConfigSchema = z.object({
+  productionPcs: pos('Jumlah produksi harus lebih dari 0').int('Jumlah produksi harus bilangan bulat'),
+  overheadTotal: z.number({ message: 'Total biaya operasional harus berupa angka' }).finite().min(0, 'Biaya operasional tidak boleh negatif'),
+  packaging: z.array(z.object({
+    pcs: pos('Jumlah pcs kemasan harus lebih dari 0').int(),
+    name: z.string().trim().min(1, 'Isi nama kemasan').max(60),
+    price: z.number({ message: 'Harga kemasan harus berupa angka' }).finite().min(0, 'Harga kemasan tidak boleh negatif'),
+  })).length(defaultFinalHppConfig.packaging.length),
+  extras: z.array(z.object({
+    id: z.string().min(1).max(60),
+    name: z.string().trim().min(1, 'Isi nama komponen').max(60),
+    unitPrice: z.number({ message: 'Harga komponen harus berupa angka' }).finite().min(0, 'Harga komponen tidak boleh negatif'),
+    unitsPerPortion: z.number({ message: 'Jumlah komponen harus berupa angka' }).finite().min(0, 'Jumlah komponen tidak boleh negatif'),
+  })).length(defaultFinalHppConfig.extras.length),
+});
 const requireSession = async () => {
   if (!(await getSession())) throw new UserError('Sesi login berakhir. Silakan masuk kembali.');
 };
@@ -55,6 +90,34 @@ export async function recordPurchaseAction(raw: unknown) {
     const p = await mutate((db) => recordPurchase(db, i));
     revalidatePath('/master');
     return { ok: true as const, pricePerBase: p.pricePerBase };
+  } catch (e) { return fail(e); }
+}
+export async function saveMentaiRecipeAction(raw: unknown) {
+  try {
+    await requireSession();
+    const recipe = mentaiRecipeSchema.parse(raw);
+    const matchesIds = (actual: string[], expected: string[]) =>
+      new Set(actual).size === expected.length && actual.length === expected.length && expected.every((id) => actual.includes(id));
+    if (
+      !matchesIds(recipe.ingredients.map((ingredient) => ingredient.id), defaultMentaiRecipe.ingredients.map((ingredient) => ingredient.id)) ||
+      !matchesIds(recipe.portions.map((portion) => portion.id), defaultMentaiRecipe.portions.map((portion) => portion.id)) ||
+      !matchesIds(recipe.toppings.map((topping) => topping.id), defaultMentaiRecipe.toppings.map((topping) => topping.id))
+    ) {
+      throw new UserError('Komposisi Saus Mentai tidak sesuai.');
+    }
+    await saveMentaiRecipe(recipe);
+    revalidatePath('/mentai');
+    return { ok: true as const };
+  } catch (e) { return fail(e); }
+}
+export async function saveFinalHppConfigAction(raw: unknown) {
+  try {
+    await requireSession();
+    const config = finalHppConfigSchema.parse(raw);
+    await saveFinalHppConfig(config);
+    revalidatePath('/hpp-final');
+    revalidatePath('/mentai');
+    return { ok: true as const };
   } catch (e) { return fail(e); }
 }
 export async function addItemAction(raw: unknown) {

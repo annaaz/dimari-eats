@@ -84,6 +84,116 @@ create table if not exists dimari_draft_print_runs (
   primary key (draft_id, ordinal)
 );
 
+create table if not exists dimari_mentai_settings (
+  id smallint primary key check (id = 1),
+  -- output_pcs is retained for databases that applied the first calculator schema.
+  output_pcs integer not null default 1565 check (output_pcs > 0),
+  yield_grams numeric(20, 6)
+);
+alter table dimari_mentai_settings add column if not exists yield_grams numeric(20, 6);
+update dimari_mentai_settings set yield_grams = output_pcs where yield_grams is null;
+alter table dimari_mentai_settings alter column yield_grams set not null;
+
+create table if not exists dimari_mentai_ingredients (
+  id text primary key,
+  name text not null,
+  recipe_qty numeric(20, 6) not null check (recipe_qty >= 0),
+  unit text not null check (unit in ('gr', 'ml')),
+  package_qty numeric(20, 6) not null check (package_qty > 0),
+  package_price numeric(20, 4) not null check (package_price >= 0),
+  ordinal smallint not null unique check (ordinal >= 0)
+);
+
+create table if not exists dimari_mentai_portions (
+  id text primary key,
+  pcs integer not null check (pcs > 0),
+  sauce_grams numeric(20, 6) not null check (sauce_grams >= 0),
+  ordinal smallint not null unique check (ordinal >= 0)
+);
+
+create table if not exists dimari_mentai_toppings (
+  id text primary key,
+  name text not null,
+  price_per_pc numeric(20, 4) not null check (price_per_pc >= 0),
+  ordinal smallint not null unique check (ordinal >= 0)
+);
+
+insert into dimari_mentai_settings (id, output_pcs, yield_grams)
+values (1, 1565, 1565)
+on conflict (id) do nothing;
+
+insert into dimari_mentai_ingredients (id, name, recipe_qty, unit, package_qty, package_price, ordinal)
+values
+  ('kewpie', 'Kewpie', 550, 'gr', 1000, 65272, 0),
+  ('gourmet', 'Gourmet', 450, 'gr', 1000, 23148, 1),
+  ('belibis', 'Belibis', 250, 'gr', 1000, 30200, 2),
+  ('del-monte-tomat', 'Del Monte Tomat', 100, 'gr', 1000, 17560, 3),
+  ('kental-manis', 'Kental Manis', 150, 'gr', 495, 14306, 4),
+  ('saus-tiram', 'Saus Tiram', 10, 'gr', 770, 52103, 5),
+  ('daikichi', 'Daikichi', 20, 'gr', 200, 24366, 6),
+  ('minyak-wijen', 'Minyak Wijen', 25, 'ml', 600, 38917, 7),
+  ('gochugaru', 'Gochugaru', 10, 'gr', 250, 30000, 8)
+on conflict (id) do nothing;
+
+insert into dimari_mentai_portions (id, pcs, sauce_grams, ordinal)
+values
+  ('portion-4', 4, 28, 0),
+  ('portion-6', 6, 42, 1),
+  ('portion-8', 8, 56, 2),
+  ('portion-16', 16, 112, 3)
+on conflict (id) do nothing;
+
+insert into dimari_mentai_toppings (id, name, price_per_pc, ordinal)
+values
+  ('cheese', 'Topping Cheese', 101, 0),
+  ('mozza', 'Topping Mozza', 287, 1),
+  ('katsuboushi', 'Topping Katsuboushi', 340, 2),
+  ('beef', 'Topping Beef', 338, 3)
+on conflict (id) do nothing;
+
+create table if not exists dimari_final_hpp_settings (
+  id smallint primary key check (id = 1),
+  production_pcs integer not null check (production_pcs > 0),
+  overhead_total numeric(20, 4) not null check (overhead_total >= 0)
+);
+
+create table if not exists dimari_final_hpp_packaging (
+  portion_pcs integer primary key check (portion_pcs in (4, 6, 8, 10, 16)),
+  name text not null,
+  price numeric(20, 4) not null check (price >= 0)
+);
+
+create table if not exists dimari_final_hpp_extras (
+  id text primary key,
+  name text not null,
+  unit_price numeric(20, 4) not null check (unit_price >= 0),
+  units_per_portion numeric(20, 4) not null check (units_per_portion >= 0),
+  ordinal smallint not null unique check (ordinal >= 0)
+);
+
+insert into dimari_final_hpp_settings (id, production_pcs, overhead_total)
+values (1, 476, 53655)
+on conflict (id) do nothing;
+
+insert into dimari_final_hpp_packaging (portion_pcs, name, price)
+values
+  (4, 'LunchBox Size XS', 365),
+  (6, 'LunchBox Size S', 343),
+  (8, 'LunchBox Size M', 106),
+  (10, 'LunchBox Size M', 406),
+  (16, 'Aluminium Foil', 4525)
+on conflict (portion_pcs) do nothing;
+
+insert into dimari_final_hpp_extras (id, name, unit_price, units_per_portion, ordinal)
+values
+  ('sumpit', 'Sumpit', 116, 1, 0),
+  ('tusuk-kayu', 'Tusuk Kayu', 76, 0, 1),
+  ('finna-sauce', 'Finna Saus', 400, 0, 2),
+  ('homemade-sauce', 'Saus Homemade', 250, 0, 3),
+  ('chili-oil-35ml', 'Chili Oil 35 ml', 1275, 0, 4),
+  ('chili-oil-25ml', 'Chili Oil 25 ml', 975, 0, 5)
+on conflict (id) do nothing;
+
 insert into dimari_schema_migrations (version) values ('local_app_v1')
 on conflict (version) do nothing;
 

@@ -1,7 +1,8 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { pricePerUnit, type Kind, type Unit } from '@dimari/domain';
-import { num1, rp, rp2 } from '@/lib/format';
+import { rp, rp2 } from '@/lib/format';
+import PriceChangeIndicator from './PriceChangeIndicator';
 
 type DisplayUnit = Extract<Unit, 'gr' | 'kg' | 'ml' | 'L'>;
 type IngredientKind = Extract<Kind, 'weight' | 'liquid'>;
@@ -72,12 +73,9 @@ export default function IngredientUnitPrice({
         {pricePerBase > 0 ? `${unit === 'gr' || unit === 'ml' ? rp2(pricePerUnit(pricePerBase, unit)) : rp(pricePerUnit(pricePerBase, unit))}/${unit}` : '-'}
       </div>
       {pricePerBase > 0 && changePct !== null && (
-        Math.abs(changePct) > 0.5
-          ? <div className={`mt-1 flex items-center justify-end gap-1 text-sm font-extrabold ${changePct > 0 ? 'text-red-700 dark:text-red-400' : 'text-emerald-700 dark:text-emerald-400'}`}>
-              <span aria-hidden="true" className="text-base font-black leading-none">{changePct > 0 ? '▲' : '▼'}</span>
-              <span>{num1(Math.abs(changePct))}%</span>
-            </div>
-          : <div className="mt-1 flex items-center justify-end gap-1 text-xs font-medium text-amber-700"><svg aria-hidden="true" viewBox="0 0 16 16" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><path d="M3 5.5h10M3 10.5h10" /></svg>Stabil</div>
+        <div className="mt-1 flex justify-end">
+          <PriceChangeIndicator changePct={changePct} />
+        </div>
       )}
       {storageError && <p role="status" className="mt-1 max-w-32 text-[10px] font-normal text-neutral-500">Pilihan tidak dapat disimpan di browser ini.</p>}
     </div>

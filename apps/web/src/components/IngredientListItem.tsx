@@ -4,8 +4,9 @@ import { effectivePricePerBase, parseDecimal, pricePerUnit, unitsFor, type Unit 
 import { recordPurchaseAction, updateItemAction } from '@/app/actions';
 import NumericInput from './NumericInput';
 import IngredientUnitPrice from './IngredientUnitPrice';
+import PriceChangeIndicator from './PriceChangeIndicator';
 import { ErrorText, Field, Hint, inputCls } from './ui';
-import { num1, rp, rp2 } from '@/lib/format';
+import { rp, rp2 } from '@/lib/format';
 import { isVolatileIngredient } from '@/lib/volatile-ingredients';
 import type { Item } from '@/lib/types';
 
@@ -117,12 +118,9 @@ export default function IngredientListItem({
           <div className="text-right font-bold">
             {item.pricePerBase ? `${rp(pricePerUnit(item.pricePerBase, currentUnit))}/${currentUnit}` : '-'}
             {item.pricePerBase > 0 && changePct !== null && (
-              Math.abs(changePct) > 0.5
-                ? <div className={`mt-1 flex items-center justify-end gap-1 text-sm font-extrabold ${changePct > 0 ? 'text-red-700 dark:text-red-400' : 'text-emerald-700 dark:text-emerald-400'}`}>
-                    <span aria-hidden="true" className="text-base font-black leading-none">{changePct > 0 ? '▲' : '▼'}</span>
-                    <span>{num1(Math.abs(changePct))}%</span>
-                  </div>
-                : <div className="mt-1 flex items-center justify-end gap-1 text-xs font-medium text-amber-700">Stabil</div>
+              <div className="mt-1 flex justify-end">
+                <PriceChangeIndicator changePct={changePct} />
+              </div>
             )}
           </div>
         )}
@@ -151,9 +149,9 @@ export default function IngredientListItem({
               <div className="text-sm text-neutral-500">
                 Harga efektif {rp2(effectivePrice)}/{baseLabel(item.kind)}
                 {priceChange !== null && (
-                  <span className={`ml-1 inline-flex items-center gap-1 font-extrabold ${priceChange > 0 ? 'text-red-700 dark:text-red-400' : 'text-emerald-700 dark:text-emerald-400'}`}>
-                    <span aria-hidden="true" className="text-base font-black leading-none">{priceChange > 0 ? '▲' : '▼'}</span>
-                    {num1(Math.abs(priceChange))}% dari harga sekarang
+                  <span className="ml-1 inline-flex items-center gap-1">
+                    <PriceChangeIndicator changePct={priceChange} />
+                    <span>dari harga sekarang</span>
                   </span>
                 )}
               </div>

@@ -5,6 +5,7 @@ import { metrics, sortedBatches } from '@/lib/services';
 import { Card, Hint } from '@/components/ui';
 import HppChart from '@/components/HppChart';
 import Trend from '@/components/Trend';
+import PriceChangeIndicator from '@/components/PriceChangeIndicator';
 import PeriodLink from '@/components/PeriodLink';
 import { num1, rp, shortDate } from '@/lib/format';
 import { datePeriod, isWithinPeriod } from '@/lib/period';
@@ -148,9 +149,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ f
                     <p className="text-xs text-neutral-500">{rp(pricePerUnit(item.pricePerBase, unit))}/{unit}</p>
                       {item.pricedOn && <p className="mt-0.5 text-xs text-neutral-500">Belanja terakhir: {shortDate(item.pricedOn)}</p>}
                   </div>
-                    <span className="shrink-0 bg-red-50 px-2.5 py-1.5 text-sm font-bold text-red-700">
-                      ▲ {num1(item.changePct!)}%
-                  </span>
+                    <PriceChangeIndicator changePct={item.changePct} />
                 </li>
               );
             })}
@@ -174,7 +173,9 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ f
                         <p className="text-sm font-semibold">{item.name}</p>
                         <p className="text-xs text-neutral-500">{item.pricePerBase > 0 ? `${rp(pricePerUnit(item.pricePerBase, unit))}/${unit}` : 'Belum ada harga master'}</p>
                       </div>
-                      <span className={`text-xs font-semibold ${item.changePct !== null && item.changePct < -0.5 ? 'text-emerald-700' : 'text-neutral-500'}`}>{status}</span>
+                      {item.changePct !== null
+                        ? <PriceChangeIndicator changePct={item.changePct} />
+                        : <span className="text-xs font-semibold text-neutral-500">{status}</span>}
                     </li>
                   );
                 })}

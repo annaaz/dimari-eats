@@ -93,7 +93,7 @@ export default function PeriodFilter() {
   })?.id;
   const isDirty = from !== appliedFrom || to !== appliedTo;
 
-  if (pathname === '/login' || pathname === '/master' || pathname === '/batch/new') return null;
+  if (pathname === '/login' || pathname === '/master' || pathname === '/batch/new' || pathname === '/mentai' || pathname === '/hpp-final') return null;
 
   return (
     <Card className="mt-3 space-y-3">

@@ -11,7 +11,7 @@ import { logoutAction } from './auth-actions';
 export const metadata: Metadata = {
   applicationName: 'Dimari Eats',
   title: 'Dimari Eats Ops',
-  description: 'Master bahan, produksi batch, dan riwayat HPP',
+  description: 'Master bahan, produksi batch, Mentai & Packages, HPP final, dan riwayat produksi',
   manifest: '/manifest.webmanifest',
   icons: {
     icon: [

@@ -1,6 +1,6 @@
 # Dimari Eats Ops (Next.js + TypeScript)
 
-Phase 1 modules: **Master bahan** (market purchase -> effective price), **Batch baru** (3-step production batch), **Riwayat** (HPP trends, batch editing, and deletion).
+Modules: **Master bahan** (market purchase -> effective price), **Batch baru** (3-step production batch), **Kalkulator Saus Mentai** (shared recipe costing and topping prices), **HPP Final Mentai** (combines batch HPP, sauce, toppings, skin, apportioned operating costs, and packaging for 4/6/8/10/16-piece portions), and **Riwayat** (HPP trends, batch editing, and deletion).
 UI is in Bahasa Indonesia. Next.js 16 (App Router, Server Actions), Tailwind v4, zod, npm workspaces.
 
 ## Run
@@ -43,14 +43,14 @@ npm run db:migrate -w apps/web
 npm run db:import -w apps/web
 ```
 
-The importer refuses to overwrite a database that already contains app records. The original `apps/web/data/db.json` is retained as a backup. `db/local_app_schema.sql` is the standalone local-app schema; the Supabase migrations are separate and should not be run against this database.
+The importer refuses to overwrite a database that already contains app records. The original `apps/web/data/db.json` is retained as a backup. `db/local_app_schema.sql` is the standalone local-app schema; rerun it to create and seed the shared HPP Final operating-cost and packaging settings. The Supabase migrations are separate and should not be run against this database.
 
 ## Layout
 ```
 apps/web/src
-  app/            pages (master, batch/new, history) + actions.ts (server actions, zod validation)
-  components/     PurchaseForm, AddItemForm, BatchWizard, EditBatchButton, Trend, HppChart, ui
-  lib/db.ts       PostgreSQL repository and one-time JSON snapshot importer
+  app/            pages (master, batch/new, mentai, hpp-final, history) + actions.ts (server actions, zod validation)
+  components/     PurchaseForm, AddItemForm, BatchWizard, MentaiCalculator, FinalMentaiCalculator, EditBatchButton, Trend, HppChart, ui
+  lib/db.ts       PostgreSQL repository, calculator persistence, and one-time JSON snapshot importer
   lib/services.ts business operations over a DB object: recordPurchase, addItem, saveBatch, updateBatch, metrics
 packages/domain   pure logic: units, effective price, chicken lot, recipe scaling, batch cost, trend comparison
 seed/             ingredients, suppliers, batches (B002 cost is an estimate)
@@ -68,7 +68,7 @@ HANDOFF.md        module breakdown, rules, mapping, tickets
 ## Vercel with Supabase PostgreSQL
 The app already uses the PostgreSQL `pg` driver and reads `DATABASE_URL`; a Supabase client library is not needed. Keep `apps/web/.env.local` pointed at local PostgreSQL for development.
 
-1. In the Supabase Dashboard, open **SQL Editor** and run `db/local_app_schema.sql`. This creates the tables used by the current app. Do not use `db/001_initial.sql` or `db/002_prototype_alignment.sql`; those are for a separate, future Supabase schema.
+1. In the Supabase Dashboard, open **SQL Editor** and run `db/local_app_schema.sql`. This creates the tables used by the current app, including shared Saus Mentai and HPP Final settings. Re-run this idempotent script when updating an existing deployment so it creates and seeds new calculator tables; saved recipe, overhead, and packaging values are preserved. Do not use `db/001_initial.sql` or `db/002_prototype_alignment.sql`; those are for a separate, future Supabase schema.
 2. In Supabase **Connect**, choose **Transaction pooler** and copy its full connection URI. Vercel runs serverless functions, so use the pooler URI rather than the direct `db.<project-ref>.supabase.co:5432` connection shown in the direct-connection settings. The pooler host and username are different; copy them exactly instead of constructing them.
 3. In Vercel **Project Settings → Environment Variables**, set `DATABASE_URL` to that URI for **Production**. Add the database password only in Vercel's secret field; percent-encode reserved characters in the URI password. Never commit it, put it in a `NEXT_PUBLIC_` variable, or share it in chat. Redeploy after saving the variable.
 4. Creating the schema does not transfer rows. To move current local records, migrate the live PostgreSQL data separately with `pg_dump` and `pg_restore`; `db:import` reads the JSON backup (or seed data), not the current live PostgreSQL database.

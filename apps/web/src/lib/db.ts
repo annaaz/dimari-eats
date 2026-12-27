@@ -3,9 +3,10 @@ import type { Kind } from '@dimari/domain';
 import ing from '../../../../seed/ingredients.json';
 import sup from '../../../../seed/suppliers.json';
 import bat from '../../../../seed/batches.json';
-import type { Batch, DB, Item, Supplier } from './types';
+import type { Batch, BranchStock, DB, Item, Product, ProductType, SaleAddOn, Sale, SaleItem, StockRestock, Supplier } from './types';
 import { defaultMentaiRecipe, type MentaiRecipe, type MentaiRecipeUpdate, type MentaiUnit } from './mentai';
 import { defaultFinalHppConfig, type FinalHppConfig } from './final-mentai';
+import { defaultProductCategory } from './products';
 import { getPool } from './postgres';
 
 export const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -26,7 +27,21 @@ export function seedDb(): DB {
     chickenTotalCost: b.chickenTotalCost, chickenCostPerG: b.chickenTotalCost / b.usableG,
     isianCost: b.isianCost, skinCost: b.pcs * skinPrice, estimated: b.estimated || undefined,
   }));
-  return { items, suppliers, purchases: [], batches, drafts: [] };
+  const products: Product[] = [
+    { id: 'mentai-4', name: 'Mentai 4 pcs', price: 45000, cost: 0, category: defaultProductCategory, productType: 'dimsum-kukus', portionPcs: 4, active: true, ordinal: 0 },
+    { id: 'mentai-6', name: 'Mentai 6 pcs', price: 65000, cost: 0, category: defaultProductCategory, productType: 'dimsum-kukus', portionPcs: 6, active: true, ordinal: 1 },
+    { id: 'mentai-8', name: 'Mentai 8 pcs', price: 85000, cost: 0, category: defaultProductCategory, productType: 'dimsum-kukus', portionPcs: 8, active: true, ordinal: 2 },
+    { id: 'mentai-10', name: 'Mentai 10 pcs', price: 105000, cost: 0, category: defaultProductCategory, productType: 'dimsum-kukus', portionPcs: 10, active: true, ordinal: 3 },
+    { id: 'mentai-16', name: 'Mentai 16 pcs', price: 165000, cost: 0, category: defaultProductCategory, productType: 'dimsum-kukus', portionPcs: 16, active: true, ordinal: 4 },
+  ];
+  return {
+    items, suppliers, purchases: [], batches, drafts: [], products, sales: [],
+    stock: {
+      Okaz: { 'dimsum-kukus': 0, 'dimsum-goreng': 0 },
+      Madusari: { 'dimsum-kukus': 0, 'dimsum-goreng': 0 },
+    },
+    stockHistory: [],
+  };
 }
 async function loadFrom(client: PoolClient): Promise<DB> {
   const itemRows = await client.query<{
@@ -56,6 +71,23 @@ async function loadFrom(client: PoolClient): Promise<DB> {
   const draftRunRows = await client.query<{
     draft_id: string; printed_on: string | Date; pcs: number;
   }>('select draft_id, printed_on, pcs from dimari_draft_print_runs order by draft_id, ordinal');
+  const productRows = await client.query<{
+    id: string; name: string; price: string; cost: string; category: Product['category']; product_type: Product['productType'];
+    image_data: string | null; portion_pcs: number | null; active: boolean; ordinal: number;
+  }>('select id, name, price, cost, category, product_type, image_data, portion_pcs, active, ordinal from dimari_products order by ordinal');
+  const stockRows = await client.query<{ branch: string; product_type: ProductType; quantity: number }>(
+    'select branch, product_type, quantity from dimari_stock_settings',
+  );
+  const stockHistoryRows = await client.query<{
+    id: string; branch: string; product_type: ProductType; restock_date: string | Date;
+    previous_quantity: number; quantity: number; recorded_at: string | Date;
+  }>('select id, branch, product_type, restock_date, previous_quantity, quantity, recorded_at from dimari_stock_history order by recorded_at desc');
+  const saleRows = await client.query<{
+    id: string; sold_on: string | Date; sold_at: string | Date | null; total_revenue: string; total_cost: string; payment_method: Sale['paymentMethod']; session_name: string; branch: string; notes: string | null;
+  }>('select id, sold_on, sold_at, total_revenue, total_cost, payment_method, session_name, branch, notes from dimari_sales order by sold_on desc, id');
+  const saleItemRows = await client.query<{
+    id: string; sale_id: string; product_id: string; quantity: number; unit_price: string; unit_cost: string; subtotal_revenue: string; subtotal_cost: string; add_ons: SaleAddOn[];
+  }>('select id, sale_id, product_id, quantity, unit_price, unit_cost, subtotal_revenue, subtotal_cost, add_ons from dimari_sale_items order by sale_id, id');
 
   const batchRuns = new Map<string, Batch['printRuns']>();
   for (const row of batchRunRows.rows) {
@@ -68,6 +100,22 @@ async function loadFrom(client: PoolClient): Promise<DB> {
     const runs = draftRuns.get(row.draft_id) ?? [];
     runs.push({ date: dateText(row.printed_on), pcs: row.pcs });
     draftRuns.set(row.draft_id, runs);
+  }
+  const saleItems = new Map<string, SaleItem[]>();
+  for (const row of saleItemRows.rows) {
+    const items = saleItems.get(row.sale_id) ?? [];
+    items.push({
+      id: row.id,
+      saleId: row.sale_id,
+      productId: row.product_id,
+      quantity: row.quantity,
+      unitPrice: Number(row.unit_price),
+      unitCost: Number(row.unit_cost),
+      subtotalRevenue: Number(row.subtotal_revenue),
+      subtotalCost: Number(row.subtotal_cost),
+      addOns: row.add_ons ?? [],
+    });
+    saleItems.set(row.sale_id, items);
   }
 
   return {
@@ -101,6 +149,48 @@ async function loadFrom(client: PoolClient): Promise<DB> {
       qty: row.qty, itemPrices: row.item_prices, skinPrice: Number(row.skin_price),
       printRuns: draftRuns.get(row.id) ?? [],
     })),
+    products: productRows.rows.map((row): Product => ({
+      id: row.id,
+      name: row.name,
+      price: Number(row.price),
+      cost: Number(row.cost),
+      category: row.category,
+      productType: row.product_type,
+      ...(row.image_data ? { imageDataUrl: row.image_data } : {}),
+      portionPcs: row.portion_pcs as Product['portionPcs'] ?? undefined,
+      active: row.active,
+      ordinal: row.ordinal,
+    })),
+    sales: saleRows.rows.map((row): Sale => ({
+      id: row.id,
+      soldOn: dateText(row.sold_on),
+      ...(row.sold_at ? { soldAt: new Date(row.sold_at).toISOString() } : {}),
+      totalRevenue: Number(row.total_revenue),
+      totalCost: Number(row.total_cost),
+      paymentMethod: row.payment_method,
+      sessionName: row.session_name,
+      branch: row.branch,
+      ...(row.notes ? { notes: row.notes } : {}),
+      items: saleItems.get(row.id) ?? [],
+    })),
+    stock: ['Okaz', 'Madusari'].reduce<BranchStock>((result, branch) => {
+      result[branch] = {
+        'dimsum-kukus': Number(stockRows.rows.find((row) =>
+          row.branch === branch && row.product_type === 'dimsum-kukus')?.quantity ?? 0),
+        'dimsum-goreng': Number(stockRows.rows.find((row) =>
+          row.branch === branch && row.product_type === 'dimsum-goreng')?.quantity ?? 0),
+      };
+      return result;
+    }, {}),
+    stockHistory: stockHistoryRows.rows.map((row): StockRestock => ({
+      id: row.id,
+      branch: row.branch,
+      productType: row.product_type,
+      restockDate: dateText(row.restock_date),
+      previousQuantity: row.previous_quantity,
+      quantity: row.quantity,
+      recordedAt: new Date(row.recorded_at).toISOString(),
+    })),
   };
 }
 
@@ -111,7 +201,14 @@ export async function load(): Promise<DB> {
   });
 }
 
-async function persist(client: PoolClient, db: DB, previousDraftIds: string[], previousBatchIds: string[]) {
+async function persist(
+  client: PoolClient,
+  db: DB,
+  previousDraftIds: string[],
+  previousBatchIds: string[],
+  previousSaleIds: string[],
+  previousProductIds: string[],
+) {
   for (const supplier of db.suppliers) {
     await client.query(
       `insert into dimari_suppliers (id, name, avg_yield_pct) values ($1, $2, $3)
@@ -189,6 +286,65 @@ async function persist(client: PoolClient, db: DB, previousDraftIds: string[], p
   if (removedIds.length) {
     await client.query('delete from dimari_batch_drafts where id = any($1::uuid[])', [removedIds]);
   }
+  for (const product of db.products) {
+    await client.query(
+      `insert into dimari_products (id, name, price, cost, portion_pcs, category, product_type, image_data, active, ordinal)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+       on conflict (id) do update set name = excluded.name, price = excluded.price, cost = excluded.cost,
+       portion_pcs = excluded.portion_pcs, category = excluded.category, product_type = excluded.product_type, image_data = excluded.image_data,
+       active = excluded.active, ordinal = excluded.ordinal`,
+      [product.id, product.name, product.price, product.cost, product.portionPcs ?? null, product.category,
+        product.productType, product.imageDataUrl ?? null, product.active, product.ordinal],
+    );
+  }
+  for (const branch of ['Okaz', 'Madusari'] as const) {
+    for (const productType of ['dimsum-kukus', 'dimsum-goreng'] as const) {
+      await client.query(
+        `insert into dimari_stock_settings (branch, product_type, quantity) values ($1, $2, $3)
+         on conflict (branch, product_type) do update set quantity = excluded.quantity`,
+        [branch, productType, db.stock[branch][productType]],
+      );
+    }
+  }
+  for (const history of db.stockHistory) {
+    await client.query(
+      `insert into dimari_stock_history (id, branch, product_type, restock_date, previous_quantity, quantity, recorded_at)
+       values ($1, $2, $3, $4, $5, $6, $7)
+       on conflict (id) do nothing`,
+      [history.id, history.branch, history.productType, history.restockDate, history.previousQuantity,
+        history.quantity, history.recordedAt],
+    );
+  }
+  const remainingProductIds = new Set(db.products.map((product) => product.id));
+  const removedProductIds = previousProductIds.filter((id) => !remainingProductIds.has(id));
+  if (removedProductIds.length) {
+    await client.query('delete from dimari_products where id = any($1::text[])', [removedProductIds]);
+  }
+  const remainingSaleIds = new Set(db.sales.map((sale) => sale.id));
+  const removedSaleIds = previousSaleIds.filter((id) => !remainingSaleIds.has(id));
+  if (removedSaleIds.length) {
+    await client.query('delete from dimari_sales where id = any($1::uuid[])', [removedSaleIds]);
+  }
+  for (const sale of db.sales) {
+    await client.query(
+      `insert into dimari_sales (id, sold_on, sold_at, total_revenue, total_cost, payment_method, session_name, branch, notes)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+       on conflict (id) do update set sold_on = excluded.sold_on, total_revenue = excluded.total_revenue,
+       total_cost = excluded.total_cost, payment_method = excluded.payment_method,
+       sold_at = excluded.sold_at, session_name = excluded.session_name, branch = excluded.branch, notes = excluded.notes`,
+      [sale.id, sale.soldOn, sale.soldAt ?? null, sale.totalRevenue, sale.totalCost, sale.paymentMethod,
+        sale.sessionName, sale.branch, sale.notes ?? null],
+    );
+    await client.query('delete from dimari_sale_items where sale_id = $1', [sale.id]);
+    for (const item of sale.items) {
+      await client.query(
+        `insert into dimari_sale_items (id, sale_id, product_id, quantity, unit_price, unit_cost, subtotal_revenue, subtotal_cost, add_ons)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+        [item.id, item.saleId, item.productId, item.quantity, item.unitPrice, item.unitCost,
+          item.subtotalRevenue, item.subtotalCost, JSON.stringify(item.addOns)],
+      );
+    }
+  }
 }
 
 async function transaction<T>(work: (client: PoolClient) => Promise<T>): Promise<T> {
@@ -216,8 +372,10 @@ export function mutate<T>(fn: (db: DB) => T): Promise<T> {
     const db = await loadFrom(client);
     const previousDraftIds = db.drafts.map((draft) => draft.id);
     const previousBatchIds = db.batches.map((batch) => batch.id);
+    const previousSaleIds = db.sales.map((sale) => sale.id);
+    const previousProductIds = db.products.map((product) => product.id);
     const result = fn(db);
-    await persist(client, db, previousDraftIds, previousBatchIds);
+    await persist(client, db, previousDraftIds, previousBatchIds, previousSaleIds, previousProductIds);
     return result;
   });
 }
@@ -231,12 +389,14 @@ export function importSnapshot(db: DB): Promise<void> {
         (select count(*) from dimari_suppliers) +
         (select count(*) from dimari_purchases) +
         (select count(*) from dimari_batches) +
-        (select count(*) from dimari_batch_drafts) as total`,
+        (select count(*) from dimari_batch_drafts) +
+        (select count(*) from dimari_products) +
+        (select count(*) from dimari_sales) as total`,
     );
     if (Number(counts.rows[0].total) > 0) {
       throw new Error('Import dihentikan: database sudah berisi data. JSON asli tidak diubah.');
     }
-    await persist(client, db, [], []);
+    await persist(client, db, [], [], [], []);
   });
 }
 

@@ -6,9 +6,9 @@ const tabs = [
   { href: '/', label: 'Beranda', shortLabel: 'Home', icon: 'home' },
   { href: '/master', label: 'Master bahan', shortLabel: 'Bahan', icon: 'ingredients' },
   { href: '/batch/new', label: 'Batch produksi', shortLabel: 'Produksi', icon: 'production' },
-    { href: '/history', label: 'Riwayat produksi', shortLabel: 'History', icon: 'history' },
   { href: '/mentai', label: 'Mentai & Packages', shortLabel: 'Mentai', icon: 'sauce' },
   { href: '/hpp-final', label: 'HPP Final Mentai', shortLabel: 'HPP Final', icon: 'final' },
+  { href: '/history', label: 'Riwayat produksi', shortLabel: 'History', icon: 'history' },
 ] as const;
 
 function NavIcon({ name }: { name: (typeof tabs)[number]['icon'] }) {
@@ -62,7 +62,12 @@ function NavIcon({ name }: { name: (typeof tabs)[number]['icon'] }) {
 
 export default function Nav() {
   const path = usePathname();
-  if (path === '/login') return null;
+  const kitchenModuleRoutes = ['/kitchen', '/master', '/batch/new', '/mentai', '/hpp-final', '/history'];
+  const inKitchenModule = kitchenModuleRoutes.some((route) =>
+    path === route || path.startsWith(`${route}/`),
+  );
+  const inSalesModule = path.startsWith('/sales') && path !== '/sales';
+  if (path === '/login' || path === '/sales' || path === '/' || inSalesModule || !inKitchenModule) return null;
   return (
     <nav aria-label="Navigasi utama" className="grid grid-cols-6 gap-px border border-amber-100 bg-white p-px dark:border-neutral-800 dark:bg-neutral-900">
       {tabs.map(({ href, label, shortLabel, icon }) => {

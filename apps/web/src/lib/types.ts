@@ -47,4 +47,80 @@ export interface BatchDraft {
   skinPrice: number;
   printRuns: PrintRun[];
 }
-export interface DB { items: Item[]; suppliers: Supplier[]; purchases: Purchase[]; batches: Batch[]; drafts: BatchDraft[] }
+export type ProductCategory =
+  | 'classic-series'
+  | 'mentai-series'
+  | 'signature-series'
+  | 'crispy-series'
+  | 'party-box'
+  | 'mix-box'
+  | 'add-ons';
+export type ProductType = 'dimsum-kukus' | 'dimsum-goreng';
+export interface StockRestock {
+  id: string;
+  branch: string;
+  productType: ProductType;
+  restockDate: string;
+  previousQuantity: number;
+  quantity: number;
+  recordedAt: string;
+}
+export type BranchStock = Record<string, Record<ProductType, number>>;
+export interface ProductAddOn {
+  id: string;
+  name: string;
+  price: number;
+  cost: number;
+}
+export interface SaleAddOn extends ProductAddOn {
+  quantity: number;
+  freeQuantity: number;
+  paidQuantity: number;
+}
+export interface Product {
+  id: string;
+  name: string;
+  price: number;
+  cost: number;
+  category: ProductCategory;
+  productType: ProductType;
+  imageDataUrl?: string;
+
+  portionPcs?: 3 | 4 | 6 | 8 | 10 | 16;
+  active: boolean;
+  ordinal: number;
+}
+export interface Sale {
+  id: string;
+  soldOn: string;
+  soldAt?: string;
+  totalRevenue: number;
+  totalCost: number;
+  paymentMethod: 'cash' | 'transfer' | 'ewallet';
+  sessionName: string;
+  branch: string;
+  notes?: string;
+  items: SaleItem[];
+}
+export interface SaleItem {
+  id: string;
+  saleId: string;
+  productId: string;
+  quantity: number;
+  unitPrice: number;
+  unitCost: number;
+  subtotalRevenue: number;
+  subtotalCost: number;
+  addOns: SaleAddOn[];
+}
+export interface DB {
+  items: Item[];
+  suppliers: Supplier[];
+  purchases: Purchase[];
+  batches: Batch[];
+  drafts: BatchDraft[];
+  products: Product[];
+  sales: Sale[];
+  stock: BranchStock;
+  stockHistory: StockRestock[];
+}

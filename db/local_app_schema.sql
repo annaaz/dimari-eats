@@ -194,7 +194,127 @@ values
   ('chili-oil-25ml', 'Chili Oil 25 ml', 975, 0, 5)
 on conflict (id) do nothing;
 
+-- Sales module tables
+create table if not exists dimari_products (
+  id text primary key,
+  name text not null unique,
+  price numeric(20, 4) not null check (price >= 0),
+  cost numeric(20, 4) not null default 0 check (cost >= 0),
+  portion_pcs integer check (portion_pcs in (3, 4, 6, 8, 10, 16)),
+  category text not null default 'mentai-series',
+  product_type text not null default 'dimsum-kukus',
+  image_data text,
+  stock_qty integer not null default 0 check (stock_qty >= 0),
+  add_ons jsonb not null default '[]'::jsonb,
+  active boolean not null default true,
+  ordinal smallint not null unique check (ordinal >= 0),
+  constraint dimari_products_category_check check (
+    category in ('classic-series', 'mentai-series', 'signature-series', 'crispy-series', 'party-box', 'mix-box', 'add-ons')
+  )
+);
+alter table dimari_products add column if not exists category text not null default 'mentai-series';
+alter table dimari_products add column if not exists product_type text not null default 'dimsum-kukus';
+update dimari_products set product_type = 'dimsum-goreng' where lower(name) like '%goreng%' and product_type = 'dimsum-kukus';
+alter table dimari_products add column if not exists image_data text;
+alter table dimari_products add column if not exists stock_qty integer not null default 0 check (stock_qty >= 0);
+create table if not exists dimari_stock_settings (
+  branch text not null check (branch in ('Okaz', 'Madusari')),
+  product_type text not null check (product_type in ('dimsum-kukus', 'dimsum-goreng')),
+  quantity integer not null default 0 check (quantity >= 0),
+  primary key (branch, product_type)
+);
+alter table dimari_stock_settings add column if not exists branch text not null default 'Okaz';
+do $$
+begin
+  alter table dimari_stock_settings drop constraint if exists dimari_stock_settings_pkey;
+  alter table dimari_stock_settings add constraint dimari_stock_settings_pkey primary key (branch, product_type);
+end $$;
+create table if not exists dimari_stock_history (
+  id uuid primary key,
+  branch text not null default 'Okaz',
+  product_type text not null check (product_type in ('dimsum-kukus', 'dimsum-goreng')),
+  restock_date date not null,
+  previous_quantity integer not null check (previous_quantity >= 0),
+  quantity integer not null check (quantity >= 0),
+  recorded_at timestamptz not null default now()
+);
+alter table dimari_stock_history add column if not exists branch text not null default 'Okaz';
+create index if not exists dimari_stock_history_date_idx on dimari_stock_history (restock_date desc, recorded_at desc);
+insert into dimari_stock_settings (branch, product_type, quantity)
+select 'Okaz', product_type, coalesce(sum(stock_qty), 0)
+from dimari_products
+group by product_type
+on conflict (branch, product_type) do update set quantity = excluded.quantity;
+drop table if exists dimari_product_stock;
+alter table dimari_products add column if not exists add_ons jsonb not null default '[]'::jsonb;
+do $$
+begin
+  if exists (
+    select 1 from pg_constraint where conname = 'dimari_products_portion_pcs_check'
+  ) then
+    alter table dimari_products drop constraint dimari_products_portion_pcs_check;
+  end if;
+  alter table dimari_products add constraint dimari_products_portion_pcs_check
+    check (portion_pcs in (3, 4, 6, 8, 10, 16));
+end $$;
+do $$
+begin
+  alter table dimari_products drop constraint if exists dimari_products_category_check;
+  alter table dimari_products add constraint dimari_products_category_check check (
+    category in ('classic-series', 'mentai-series', 'signature-series', 'crispy-series', 'party-box', 'mix-box', 'add-ons')
+  );
+  alter table dimari_products drop constraint if exists dimari_products_product_type_check;
+  alter table dimari_products add constraint dimari_products_product_type_check check (
+    product_type in ('dimsum-kukus', 'dimsum-goreng')
+  );
+end $$;
+
+create table if not exists dimari_sales (
+  id uuid primary key,
+  sold_on date not null,
+  sold_at timestamptz,
+  total_revenue numeric(20, 4) not null check (total_revenue >= 0),
+  total_cost numeric(20, 4) not null default 0 check (total_cost >= 0),
+  payment_method text not null check (payment_method in ('cash', 'transfer', 'ewallet')),
+  session_name text not null default 'Sesi 1',
+  branch text not null default 'Main',
+  notes text
+);
+alter table dimari_sales add column if not exists session_name text not null default 'Sesi 1';
+alter table dimari_sales add column if not exists branch text not null default 'Main';
+alter table dimari_sales add column if not exists sold_at timestamptz;
+create index if not exists dimari_sales_sold_on_idx on dimari_sales (sold_on desc);
+
+create table if not exists dimari_sale_items (
+  id uuid primary key,
+  sale_id uuid not null references dimari_sales(id) on delete cascade,
+  product_id text not null references dimari_products(id),
+  quantity integer not null check (quantity > 0),
+  unit_price numeric(20, 4) not null check (unit_price >= 0),
+  unit_cost numeric(20, 4) not null default 0 check (unit_cost >= 0),
+  subtotal_revenue numeric(20, 4) not null check (subtotal_revenue >= 0),
+  subtotal_cost numeric(20, 4) not null default 0 check (subtotal_cost >= 0),
+  add_ons jsonb not null default '[]'::jsonb
+);
+alter table dimari_sale_items add column if not exists add_ons jsonb not null default '[]'::jsonb;
+create index if not exists dimari_sale_items_sale_id_idx on dimari_sale_items (sale_id);
+
+insert into dimari_products (id, name, price, cost, portion_pcs, category, active, ordinal)
+values
+  ('mentai-4', 'Mentai 4 pcs', 45000, 0, 4, 'mentai-series', true, 0),
+  ('mentai-6', 'Mentai 6 pcs', 65000, 0, 6, 'mentai-series', true, 1),
+  ('mentai-8', 'Mentai 8 pcs', 85000, 0, 8, 'mentai-series', true, 2),
+  ('mentai-10', 'Mentai 10 pcs', 105000, 0, 10, 'mentai-series', true, 3),
+  ('mentai-16', 'Mentai 16 pcs', 165000, 0, 16, 'mentai-series', true, 4)
+on conflict do nothing;
+
 insert into dimari_schema_migrations (version) values ('local_app_v1')
+on conflict (version) do nothing;
+
+insert into dimari_schema_migrations (version) values ('local_app_v2_sales')
+on conflict (version) do nothing;
+
+insert into dimari_schema_migrations (version) values ('local_app_v3_product_catalog')
 on conflict (version) do nothing;
 
 commit;

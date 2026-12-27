@@ -3,9 +3,10 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { mutate, saveFinalHppConfig, saveMentaiRecipe } from '@/lib/db';
 import { getSession } from '@/lib/auth';
-import { addItem, completeBatchDraft, deleteBatch, deleteBatchDraft, recordBatchDraftPrint, recordPurchase, saveBatch, saveBatchDraft, updateBatch, updateItem, UserError } from '@/lib/services';
+import { addItem, addProduct, completeBatchDraft, deleteBatch, deleteBatchDraft, deleteProduct, deleteSale, recordBatchDraftPrint, recordPurchase, recordSale, saveBatch, saveBatchDraft, setProductStock, updateBatch, updateItem, updateProduct, UserError } from '@/lib/services';
 import { defaultMentaiRecipe } from '@/lib/mentai';
 import { defaultFinalHppConfig } from '@/lib/final-mentai';
+import { maxProductImageDataLength, productCategoryIds } from '@/lib/products';
 
 const pos = (m = 'Harus lebih dari 0') => z.number({ message: 'Isi angka yang valid' }).positive(m);
 const purchaseSchema = z.object({ itemId: z.string().min(1), totalPaid: pos(), qtyReceived: pos(), unit: z.enum(['gr', 'ons', 'kg', 'ml', 'L', 'pcs']) });
@@ -29,6 +30,9 @@ const completeDraftSchema = z.object({
   finalPrint: printRunSchema.optional(),
 });
 const batchIdSchema = z.string().min(1).max(32);
+const productImageDataUrlSchema = z.string()
+  .max(maxProductImageDataLength, 'Ukuran foto terlalu besar setelah dikompres.')
+  .regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/, 'Format foto produk tidak valid.');
 const batchUpdateSchema = z.object({
   batchId: batchIdSchema,
   madeOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Tanggal produksi tidak valid'),
@@ -208,6 +212,109 @@ export async function deleteBatchDraftAction(raw: unknown) {
     const draftId = draftIdSchema.parse(raw);
     await mutate((db) => deleteBatchDraft(db, draftId));
     revalidatePath('/batch/new');
+    revalidatePath('/');
+    return { ok: true as const };
+  } catch (e) { return fail(e); }
+}
+const productSchema = z.object({
+  name: z.string().trim().min(1, 'Isi nama produk').max(60),
+  price: pos('Harga jual harus lebih dari 0'),
+  cost: z.number({ message: 'Biaya produksi harus berupa angka' }).finite().min(0, 'Biaya produksi tidak boleh negatif'),
+  category: z.enum(productCategoryIds).default('mentai-series'),
+  productType: z.enum(['dimsum-kukus', 'dimsum-goreng']).default('dimsum-kukus'),
+  imageDataUrl: productImageDataUrlSchema.optional(),
+  portionPcs: z.union([z.literal(3), z.literal(4), z.literal(6), z.literal(8), z.literal(10), z.literal(16), z.undefined()]).optional(),
+});
+const productUpdateSchema = productSchema.extend({
+  productId: z.string().min(1),
+  category: z.enum(productCategoryIds).optional(),
+  active: z.boolean().optional(),
+  imageDataUrl: productImageDataUrlSchema.nullable().optional(),
+});
+const saleSchema = z.object({
+  soldOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Tanggal penjualan tidak valid').optional(),
+  paymentMethod: z.enum(['cash', 'transfer', 'ewallet']),
+  sessionName: z.string().trim().min(1, 'Isi nama sesi').max(60),
+  branch: z.string().trim().min(1, 'Isi nama branch').max(60),
+  notes: z.string().trim().max(200).optional(),
+  items: z.array(z.object({
+    productId: z.string().min(1),
+    quantity: pos('Jumlah harus lebih dari 0').int('Jumlah harus bilangan bulat'),
+    freeAddOnId: z.string().min(1).optional(),
+    paidAddOnIds: z.array(z.string().min(1)).max(20).optional(),
+  })).min(1, 'Pilih minimal satu produk'),
+});
+export async function addProductAction(raw: unknown) {
+  try {
+    await requireSession();
+    const i = productSchema.parse(raw);
+    await mutate((db) => addProduct(db, i));
+    revalidatePath('/sales/product');
+    revalidatePath('/sales/cashier');
+    revalidatePath('/sales');
+    revalidatePath('/');
+    return { ok: true as const };
+  } catch (e) { return fail(e); }
+}
+export async function updateProductAction(raw: unknown) {
+  try {
+    await requireSession();
+    const i = productUpdateSchema.parse(raw);
+    await mutate((db) => updateProduct(db, i));
+    revalidatePath('/sales/product');
+    revalidatePath('/sales/cashier');
+    revalidatePath('/sales');
+    revalidatePath('/');
+    return { ok: true as const };
+  } catch (e) { return fail(e); }
+}
+export async function setProductStockAction(raw: unknown) {
+  try {
+    await requireSession();
+    const i = z.object({
+      productType: z.enum(['dimsum-kukus', 'dimsum-goreng']),
+      branch: z.enum(['Okaz', 'Madusari']),
+      quantity: z.number().int().min(0),
+      restockDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Tanggal restock tidak valid'),
+    }).parse(raw);
+    await mutate((db) => setProductStock(db, i));
+    revalidatePath('/sales/cashier');
+    revalidatePath('/sales/cashier/cart');
+    return { ok: true as const };
+  } catch (e) { return fail(e); }
+}
+export async function deleteProductAction(raw: unknown) {
+  try {
+    await requireSession();
+    const productId = z.string().min(1).parse(raw);
+    await mutate((db) => deleteProduct(db, productId));
+    revalidatePath('/sales/product');
+    revalidatePath('/sales/cashier');
+    revalidatePath('/sales');
+    revalidatePath('/');
+    return { ok: true as const };
+  } catch (e) { return fail(e); }
+}
+export async function recordSaleAction(raw: unknown) {
+  try {
+    await requireSession();
+    const i = saleSchema.parse(raw);
+    const sale = await mutate((db) => recordSale(db, i));
+    revalidatePath('/sales/history');
+    revalidatePath('/sales/report');
+    revalidatePath('/sales');
+    revalidatePath('/');
+    return { ok: true as const, sale };
+  } catch (e) { return fail(e); }
+}
+export async function deleteSaleAction(raw: unknown) {
+  try {
+    await requireSession();
+    const saleId = z.string().uuid().parse(raw);
+    await mutate((db) => deleteSale(db, saleId));
+    revalidatePath('/sales/history');
+    revalidatePath('/sales/report');
+    revalidatePath('/sales');
     revalidatePath('/');
     return { ok: true as const };
   } catch (e) { return fail(e); }

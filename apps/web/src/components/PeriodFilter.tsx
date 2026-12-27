@@ -53,8 +53,10 @@ export default function PeriodFilter() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const query = searchParams.toString();
-  const appliedFrom = searchParams.get('from') ?? '';
-  const appliedTo = searchParams.get('to') ?? '';
+  const isSalesHistory = pathname === '/sales/history';
+  const defaultToday = dateInputValue(new Date());
+  const appliedFrom = searchParams.get('from') ?? (isSalesHistory && searchParams.get('all') !== '1' ? defaultToday : '');
+  const appliedTo = searchParams.get('to') ?? (isSalesHistory && searchParams.get('all') !== '1' ? defaultToday : '');
   const [from, setFrom] = useState(appliedFrom);
   const [to, setTo] = useState(appliedTo);
   const [error, setError] = useState('');
@@ -64,17 +66,19 @@ export default function PeriodFilter() {
 
   useEffect(() => {
     const params = new URLSearchParams(query);
-    setFrom(params.get('from') ?? '');
-    setTo(params.get('to') ?? '');
+    setFrom(params.get('from') ?? (isSalesHistory && params.get('all') !== '1' ? defaultToday : ''));
+    setTo(params.get('to') ?? (isSalesHistory && params.get('all') !== '1' ? defaultToday : ''));
     setError('');
-  }, [query]);
+  }, [query, isSalesHistory, defaultToday]);
 
   const navigate = (nextFrom: string, nextTo: string) => {
     const params = new URLSearchParams(query);
     params.delete('from');
     params.delete('to');
+    params.delete('all');
     if (nextFrom) params.set('from', nextFrom);
     if (nextTo) params.set('to', nextTo);
+    if (isSalesHistory && !nextFrom && !nextTo) params.set('all', '1');
     const nextQuery = params.toString();
     startTransition(() => router.push(`${pathname}${nextQuery ? `?${nextQuery}` : ''}`, { scroll: false }));
   };
@@ -93,7 +97,15 @@ export default function PeriodFilter() {
   })?.id;
   const isDirty = from !== appliedFrom || to !== appliedTo;
 
-  if (pathname === '/login' || pathname === '/master' || pathname === '/batch/new' || pathname === '/mentai' || pathname === '/hpp-final') return null;
+  if (
+    pathname === '/' ||
+    pathname === '/login' ||
+    pathname === '/master' ||
+    pathname === '/batch/new' ||
+    pathname === '/mentai' ||
+    pathname === '/hpp-final' ||
+    (pathname.startsWith('/sales') && pathname !== '/sales/history')
+  ) return null;
 
   return (
     <Card className="mt-3 space-y-3">
@@ -184,7 +196,7 @@ export default function PeriodFilter() {
         </div>
       </section>
 
-      <p className="text-[11px] text-neutral-500">Filter berlaku untuk produksi, sesi cetak, racikan tersimpan, dan riwayat belanja. Harga Master tetap terkini.</p>
+      <p className="text-[11px] text-neutral-500">Filter berlaku untuk produksi, sesi cetak, racikan tersimpan, riwayat belanja, dan riwayat penjualan.</p>
     </Card>
   );
 }

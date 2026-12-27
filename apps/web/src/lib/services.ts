@@ -2,7 +2,8 @@
 import { randomUUID } from 'node:crypto';
 import { assertUnitForKind, chickenLot, costBatch, effectivePricePerBase, toBase, type BatchMetrics, type Kind, type Unit } from '@dimari/domain';
 import { slug } from './db';
-import type { Batch, BatchCostLine, BatchDraft, DB, PrintRun, Purchase, Supplier } from './types';
+import type { Batch, BatchCostLine, BatchDraft, DB, PrintRun, Product, ProductCategory, ProductType, Purchase, Sale, SaleItem, Supplier } from './types';
+import { defaultProductCategory } from './products';
 
 export class UserError extends Error {}
 const today = () => new Date().toISOString().slice(0, 10);
@@ -296,6 +297,202 @@ export const metrics = (b: Batch): BatchMetrics => ({
   pcsPerKg: (b.pcs / b.usedG) * 1000,
 });
 export const sortedBatches = (db: DB) => [...db.batches].sort((a, b) => a.madeOn.localeCompare(b.madeOn) || a.code.localeCompare(b.code));
+
+// Sales operations
+export function addProduct(db: DB, i: {
+  name: string;
+  price: number;
+  cost: number;
+  category?: ProductCategory;
+  productType?: Product['productType'];
+  imageDataUrl?: string;
+  portionPcs?: 3 | 4 | 6 | 8 | 10 | 16;
+}): Product {
+  const name = i.name.trim();
+  if (db.products.some((x) => x.name.toLowerCase() === name.toLowerCase())) throw new UserError('Nama produk sudah ada');
+  const maxOrdinal = db.products.reduce((max, p) => Math.max(max, p.ordinal), -1);
+  const product: Product = {
+    id: slug(name) || `product-${randomUUID()}`,
+    name,
+    price: i.price,
+    cost: i.cost,
+    category: i.category ?? defaultProductCategory,
+    productType: i.productType ?? 'dimsum-kukus',
+    ...(i.imageDataUrl ? { imageDataUrl: i.imageDataUrl } : {}),
+    portionPcs: i.portionPcs,
+    active: true,
+    ordinal: maxOrdinal + 1,
+  };
+  db.products.push(product);
+  return product;
+}
+
+export function updateProduct(db: DB, i: {
+  productId: string;
+  name: string;
+  price: number;
+  cost: number;
+  category?: ProductCategory;
+  productType?: Product['productType'];
+  imageDataUrl?: string | null;
+  portionPcs?: 3 | 4 | 6 | 8 | 10 | 16;
+  active?: boolean;
+}): Product {
+  const product = db.products.find((x) => x.id === i.productId);
+  if (!product) throw new UserError('Produk tidak ditemukan');
+  const name = i.name.trim();
+  if (db.products.some((x) => x.id !== product.id && x.name.toLowerCase() === name.toLowerCase())) {
+    throw new UserError('Nama produk sudah digunakan');
+  }
+  product.name = name;
+  product.price = i.price;
+  product.cost = i.cost;
+  if (i.category !== undefined) product.category = i.category;
+  if (i.productType !== undefined) product.productType = i.productType;
+  if (i.imageDataUrl !== undefined) product.imageDataUrl = i.imageDataUrl ?? undefined;
+  product.portionPcs = i.portionPcs;
+  if (i.active !== undefined) product.active = i.active;
+  return product;
+}
+
+export function deleteProduct(db: DB, productId: string): void {
+  const product = db.products.find((x) => x.id === productId);
+  if (!product) throw new UserError('Produk tidak ditemukan');
+  if (db.sales.some((sale) => sale.items.some((item) =>
+    item.productId === productId || item.addOns.some((addOn) => addOn.id === productId)))) {
+    throw new UserError('Produk tidak dapat dihapus karena sudah digunakan dalam penjualan');
+  }
+  db.products = db.products.filter((x) => x.id !== productId);
+}
+
+export interface SaleInput {
+  soldOn?: string;
+  paymentMethod: Sale['paymentMethod'];
+  sessionName: string;
+  branch: string;
+  notes?: string;
+  items: {
+    productId: string;
+    quantity: number;
+    freeAddOnId?: string;
+    paidAddOnIds?: string[];
+  }[];
+}
+
+export function setProductStock(
+  db: DB,
+  i: { branch: string; productType: ProductType; quantity: number; restockDate: string },
+): void {
+  if (i.quantity < 0) throw new UserError('Jumlah stok tidak boleh negatif');
+  const branchStock = db.stock[i.branch] ?? { 'dimsum-kukus': 0, 'dimsum-goreng': 0 };
+  const previousQuantity = branchStock[i.productType];
+  branchStock[i.productType] = i.quantity;
+  db.stock[i.branch] = branchStock;
+  db.stockHistory.push({
+    id: randomUUID(),
+    branch: i.branch,
+    productType: i.productType,
+    restockDate: i.restockDate,
+    previousQuantity,
+    quantity: i.quantity,
+    recordedAt: new Date().toISOString(),
+  });
+}
+
+export function recordSale(db: DB, i: SaleInput): Sale {
+  if (i.items.length === 0) throw new UserError('Penjualan harus memiliki minimal satu item');
+  const saleId = randomUUID();
+  let totalRevenue = 0;
+  let totalCost = 0;
+  const saleItems: SaleItem[] = [];
+
+  for (const item of i.items) {
+    const product = db.products.find((p) => p.id === item.productId);
+    if (!product) throw new UserError(`Produk ${item.productId} tidak ditemukan`);
+    if (!product.active) throw new UserError(`Produk ${product.name} tidak aktif`);
+    if (item.quantity <= 0) throw new UserError('Jumlah harus lebih dari 0');
+    const pcsPerItem = product.portionPcs ?? 1;
+    const stockReduction = pcsPerItem * item.quantity;
+    if (product.category !== 'add-ons' && (db.stock[i.branch]?.[product.productType] ?? 0) < stockReduction) {
+      throw new UserError(`Stok ${product.name} tidak mencukupi`);
+    }
+
+    const selectedAddOnIds = [...new Set([
+      ...(item.freeAddOnId ? [item.freeAddOnId] : []),
+      ...(item.paidAddOnIds ?? []),
+    ])];
+    if (item.freeAddOnId && item.paidAddOnIds?.includes(item.freeAddOnId)) {
+      throw new UserError('Satu add-on tidak dapat dipilih sebagai gratis dan berbayar');
+    }
+    const selectedAddOns = selectedAddOnIds.map((addOnId) => {
+      const addOnProduct = db.products.find((candidate) =>
+        candidate.id === addOnId && candidate.category === 'add-ons' && candidate.active);
+      if (!addOnProduct) throw new UserError(`Add-on ${addOnId} tidak tersedia`);
+      const isFree = addOnId === item.freeAddOnId;
+      return {
+        id: addOnProduct.id,
+        name: addOnProduct.name,
+        price: addOnProduct.price,
+        cost: addOnProduct.cost,
+        quantity: 1,
+        freeQuantity: isFree ? 1 : 0,
+        paidQuantity: isFree ? 0 : 1,
+      };
+    });
+    const addOnPrice = selectedAddOns.reduce((sum, addOn) => sum + addOn.price * addOn.paidQuantity, 0);
+    const addOnCost = selectedAddOns.reduce((sum, addOn) => sum + addOn.cost * addOn.paidQuantity, 0);
+    const unitPrice = product.price;
+    const unitCost = product.cost;
+    const subtotalRevenue = (unitPrice + addOnPrice) * item.quantity;
+    const subtotalCost = (unitCost + addOnCost) * item.quantity;
+
+    totalRevenue += subtotalRevenue;
+    totalCost += subtotalCost;
+
+    saleItems.push({
+      id: randomUUID(),
+      saleId,
+      productId: item.productId,
+      quantity: item.quantity,
+      unitPrice,
+      unitCost,
+      subtotalRevenue,
+      subtotalCost,
+      addOns: selectedAddOns,
+    });
+  }
+
+  const sale: Sale = {
+    id: saleId,
+    soldOn: i.soldOn ?? today(),
+    soldAt: new Date().toISOString(),
+    totalRevenue,
+    totalCost,
+    paymentMethod: i.paymentMethod,
+    sessionName: i.sessionName,
+    branch: i.branch,
+    ...(i.notes ? { notes: i.notes } : {}),
+    items: saleItems,
+  };
+  db.sales.push(sale);
+  for (const item of i.items) {
+    const product = db.products.find((candidate) => candidate.id === item.productId)!;
+    if (product.category !== 'add-ons') {
+      const pcsPerItem = product.portionPcs ?? 1;
+      db.stock[i.branch][product.productType] -= pcsPerItem * item.quantity;
+    }
+  }
+  return sale;
+}
+
+export function deleteSale(db: DB, saleId: string): void {
+  const sale = db.sales.find((x) => x.id === saleId);
+  if (!sale) throw new UserError('Penjualan tidak ditemukan');
+  db.sales = db.sales.filter((x) => x.id !== saleId);
+}
+
+export const sortedSales = (db: DB) => [...db.sales].sort((a, b) => b.soldOn.localeCompare(a.soldOn) || b.id.localeCompare(a.id));
+export const activeProducts = (db: DB) => db.products.filter((p) => p.active).sort((a, b) => a.ordinal - b.ordinal);
 
 export interface SupplierEfficiencyProfile {
   supplier: Supplier;

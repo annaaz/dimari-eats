@@ -16,6 +16,7 @@ export default function NumericInput({
   allowDecimal = true,
   maximumFractionDigits = 6,
   inputMode,
+  onBlur: onBlurProp,
   ...props
 }: Props) {
   const [focused, setFocused] = useState(false);
@@ -62,7 +63,10 @@ export default function NumericInput({
       inputMode={inputMode ?? (allowDecimal ? 'decimal' : 'numeric')}
       value={focused ? formatNumericInputForEditing(value, allowDecimal) : formatNumericInput(value, allowDecimal, maximumFractionDigits)}
       onFocus={() => setFocused(true)}
-      onBlur={() => setFocused(false)}
+      onBlur={(event) => {
+        setFocused(false);
+        onBlurProp?.(event);
+      }}
       onChange={handleChange}
     />
   );

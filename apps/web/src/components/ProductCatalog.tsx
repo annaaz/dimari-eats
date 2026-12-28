@@ -459,7 +459,7 @@ export default function ProductCatalog({ products }: { products: Product[] }) {
                     id={`category-products-${category.id}`}
                     aria-hidden={itemsCollapsed}
                     inert={itemsCollapsed}
-                    className={`grid grid-cols-1 gap-3 overflow-hidden divide-y divide-neutral-300 transition-[grid-template-rows,opacity] duration-300 ease-in-out sm:grid-cols-2 ${itemsCollapsed ? "grid-rows-[0fr] opacity-0" : "grid-rows-[1fr] opacity-100"}`}
+                    className={`grid grid-cols-1 gap-3 overflow-hidden divide-y divide-neutral-300 transition-[grid-template-rows,opacity] duration-300 ease-in-out sm:grid-cols-1 ${itemsCollapsed ? "grid-rows-[0fr] opacity-0" : "grid-rows-[1fr] opacity-100"}`}
                   >
                     <div className="min-h-0">
                       {categoryProducts.map((product) => (

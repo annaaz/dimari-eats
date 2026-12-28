@@ -212,7 +212,7 @@ export default function SaleForm({ products, stock, stockHistory }: SaleFormProp
         </div>
       </Card>
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {visibleProducts.map((product) => {
             const selection = items[product.id];
             const qty = selection?.quantity ?? 0;

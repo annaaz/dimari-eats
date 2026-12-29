@@ -7,9 +7,11 @@ export interface CashierCartSelection {
 
 export interface CashierCartDraft {
   items: Record<string, CashierCartSelection>;
+  sessionId?: string;
   soldOn: string;
   sessionName: string;
   branch: string;
-  paymentMethod: 'cash' | 'transfer' | 'ewallet';
+  paymentMethod: 'cash' | 'cashless';
+  cashReceived?: string;
   notes: string;
 }

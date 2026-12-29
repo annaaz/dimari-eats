@@ -6,5 +6,9 @@ export const dynamic = 'force-dynamic';
 
 export default async function CashierCartRoute() {
   const db = await load();
-  return <CashierCartPage products={activeProducts(db)} stock={db.stock} />;
+  return <CashierCartPage
+    products={activeProducts(db)}
+    stock={db.stock}
+    cashierSessions={db.cashierSessions}
+  />;
 }

@@ -58,12 +58,23 @@ export type ProductCategory =
 export type ProductType = 'dimsum-kukus' | 'dimsum-goreng';
 export interface StockRestock {
   id: string;
+  sessionId?: string;
   branch: string;
   productType: ProductType;
   restockDate: string;
   previousQuantity: number;
   quantity: number;
   recordedAt: string;
+}
+export interface CashierSession {
+  id: string;
+  branch: string;
+  sessionDate: string;
+  status: 'open' | 'closed';
+  openingStock: Record<ProductType, number>;
+  closingStock?: Record<ProductType, number>;
+  openedAt: string;
+  closedAt?: string;
 }
 export type BranchStock = Record<string, Record<ProductType, number>>;
 export interface ProductAddOn {
@@ -92,11 +103,14 @@ export interface Product {
 }
 export interface Sale {
   id: string;
+  sessionId?: string;
   soldOn: string;
   soldAt?: string;
   totalRevenue: number;
   totalCost: number;
-  paymentMethod: 'cash' | 'transfer' | 'ewallet';
+  paymentMethod: 'cash' | 'cashless';
+  cashReceived?: number;
+  cashChange?: number;
   sessionName: string;
   branch: string;
   notes?: string;
@@ -121,6 +135,7 @@ export interface DB {
   drafts: BatchDraft[];
   products: Product[];
   sales: Sale[];
+  cashierSessions: CashierSession[];
   stock: BranchStock;
   stockHistory: StockRestock[];
 }

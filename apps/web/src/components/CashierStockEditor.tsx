@@ -9,30 +9,51 @@ import type { StockRestock } from '@/lib/types';
 import NumericInput from './NumericInput';
 import { inputCls } from './ui';
 
+function formatRestockDate(value: string) {
+  const [year, month, day] = value.split('-').map(Number);
+  return new Date(year, month - 1, day).toLocaleDateString('id-ID', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
+}
+
 export default function CashierStockEditor({
   stock,
   branch,
+  sessionId,
+  sessionDate,
   history,
   onChange,
 }: {
   stock: BranchStock;
   branch: string;
+  sessionId: string;
+  sessionDate: string;
   history: StockRestock[];
   onChange: (productType: ProductType, quantity: number) => void;
 }) {
   const router = useRouter();
   const [values, setValues] = useState(stock[branch]);
-  const [restockDate, setRestockDate] = useState(new Date().toISOString().slice(0, 10));
+  const [restockDate, setRestockDate] = useState(sessionDate);
   const [error, setError] = useState('');
   const [pending, startTransition] = useTransition();
+  const historyByDate = history.slice(0, 4).reduce((groups, entry) => {
+    const entries = groups.get(entry.restockDate) ?? [];
+    entries.push(entry);
+    groups.set(entry.restockDate, entries);
+    return groups;
+  }, new Map<string, StockRestock[]>());
 
   useEffect(() => setValues(stock[branch]), [stock, branch]);
+  useEffect(() => setRestockDate(sessionDate), [sessionDate]);
 
   const save = () => startTransition(async () => {
     const results = await Promise.all(productTypes.map((type) =>
       setProductStockAction({
         productType: type.id,
         branch,
+        sessionId,
         quantity: Number(values[type.id]),
         restockDate,
       })));
@@ -70,7 +91,7 @@ export default function CashierStockEditor({
             type="date"
             className={`${inputCls} block text-sm`}
             value={restockDate}
-            onChange={(event) => setRestockDate(event.target.value)}
+            disabled
           />
         </label>
         <button
@@ -87,20 +108,32 @@ export default function CashierStockEditor({
           <summary className="cursor-pointer px-3 py-2 font-semibold text-neutral-700 dark:text-neutral-200">
             Riwayat restock terbaru
           </summary>
-          <div className="divide-y divide-neutral-100 border-t border-neutral-100 dark:divide-neutral-800 dark:border-neutral-800">
-            {history.slice(0, 4).map((entry) => (
-              <div key={entry.id} className="grid grid-cols-[auto_1fr_auto] items-center gap-2 px-3 py-2">
-                <span className="text-[10px] text-neutral-500">{entry.restockDate}</span>
-                <div className="min-w-0">
-                  <p className="font-semibold text-neutral-700 dark:text-neutral-200">
-                    {entry.productType === 'dimsum-kukus' ? 'Dimsum Kukus' : 'Dimsum Goreng'}
-                  </p>
-                  <p className="text-[10px] text-neutral-500">{entry.branch}</p>
-                </div>
-                <span className="font-bold text-neutral-700 dark:text-neutral-200">
-                  {entry.previousQuantity} → {entry.quantity}
-                </span>
-              </div>
+          <div className="border-t border-neutral-100 dark:border-neutral-800">
+            {[...historyByDate].map(([date, entries]) => (
+              <section key={date} aria-label={`Restock ${formatRestockDate(date)}`}>
+                <h3 className="flex items-center justify-between gap-2 bg-amber-50 px-3 py-2 text-[11px] font-bold text-red-800 dark:bg-red-950/30 dark:text-red-300">
+                  <span>{formatRestockDate(date)}</span>
+                  <span className="font-medium text-red-700/70 dark:text-red-300/70">{entries.length} item</span>
+                </h3>
+                <ul className="divide-y divide-neutral-100 dark:divide-neutral-800">
+                  {entries.map((entry) => (
+                    <li key={entry.id} className="flex items-center justify-between gap-3 px-3 py-2.5">
+                      <div className="min-w-0">
+                        <p className="truncate font-semibold text-neutral-800 dark:text-neutral-100">
+                          {entry.productType === 'dimsum-kukus' ? 'Dimsum Kukus' : 'Dimsum Goreng'}
+                        </p>
+                        <p className="mt-0.5 text-[10px] text-neutral-500">{entry.branch}</p>
+                      </div>
+                      <p className="shrink-0 text-right">
+                        <span className="font-semibold tabular-nums text-neutral-600 dark:text-neutral-300">
+                          {entry.previousQuantity} <span aria-hidden="true">→</span> {entry.quantity}
+                        </span>
+                        <span className="ml-1 text-[10px] text-neutral-500">pcs</span>
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              </section>
             ))}
           </div>
         </details>

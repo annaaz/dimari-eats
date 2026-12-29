@@ -3,6 +3,17 @@ export interface DatePeriod {
   to?: string;
 }
 
+export function todayInJakarta(date = new Date()): string {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Jakarta',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(date);
+  const values = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
+  return `${values.year}-${values.month}-${values.day}`;
+}
+
 type SearchParams = Record<string, string | string[] | undefined>;
 
 const isDate = (value: string | undefined): value is string => {

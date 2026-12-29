@@ -3,10 +3,11 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { mutate, saveFinalHppConfig, saveMentaiRecipe } from '@/lib/db';
 import { getSession } from '@/lib/auth';
-import { addItem, addProduct, completeBatchDraft, deleteBatch, deleteBatchDraft, deleteProduct, deleteSale, recordBatchDraftPrint, recordPurchase, recordSale, saveBatch, saveBatchDraft, setProductStock, updateBatch, updateItem, updateProduct, UserError } from '@/lib/services';
+import { addItem, addProduct, closeCashierSession, completeBatchDraft, deleteBatch, deleteBatchDraft, deleteProduct, deleteSale, recordBatchDraftPrint, recordPurchase, recordSale, reopenCashierSession, saveBatch, saveBatchDraft, setProductStock, startCashierSession, updateBatch, updateItem, updateProduct, UserError } from '@/lib/services';
 import { defaultMentaiRecipe } from '@/lib/mentai';
 import { defaultFinalHppConfig } from '@/lib/final-mentai';
 import { maxProductImageDataLength, productCategoryIds } from '@/lib/products';
+import { todayInJakarta } from '@/lib/period';
 
 const pos = (m = 'Harus lebih dari 0') => z.number({ message: 'Isi angka yang valid' }).positive(m);
 const purchaseSchema = z.object({ itemId: z.string().min(1), totalPaid: pos(), qtyReceived: pos(), unit: z.enum(['gr', 'ons', 'kg', 'ml', 'L', 'pcs']) });
@@ -232,8 +233,10 @@ const productUpdateSchema = productSchema.extend({
   imageDataUrl: productImageDataUrlSchema.nullable().optional(),
 });
 const saleSchema = z.object({
+  sessionId: z.string().uuid('Sesi kasir tidak valid'),
   soldOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Tanggal penjualan tidak valid').optional(),
-  paymentMethod: z.enum(['cash', 'transfer', 'ewallet']),
+  paymentMethod: z.enum(['cash', 'cashless']),
+  cashReceived: z.number().int('Uang yang diterima harus bilangan bulat').nonnegative().optional(),
   sessionName: z.string().trim().min(1, 'Isi nama sesi').max(60),
   branch: z.string().trim().min(1, 'Isi nama branch').max(60),
   notes: z.string().trim().max(200).optional(),
@@ -274,6 +277,7 @@ export async function setProductStockAction(raw: unknown) {
     const i = z.object({
       productType: z.enum(['dimsum-kukus', 'dimsum-goreng']),
       branch: z.enum(['Okaz', 'Madusari']),
+      sessionId: z.string().uuid(),
       quantity: z.number().int().min(0),
       restockDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Tanggal restock tidak valid'),
     }).parse(raw);
@@ -281,6 +285,52 @@ export async function setProductStockAction(raw: unknown) {
     revalidatePath('/sales/cashier');
     revalidatePath('/sales/cashier/cart');
     return { ok: true as const };
+  } catch (e) { return fail(e); }
+}
+export async function startCashierSessionAction(raw: unknown) {
+  try {
+    await requireSession();
+    const i = z.object({
+      branch: z.enum(['Okaz', 'Madusari']),
+      sessionDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Tanggal sesi tidak valid'),
+      openingStock: z.object({
+        'dimsum-kukus': z.number().int().min(0),
+        'dimsum-goreng': z.number().int().min(0),
+      }),
+    }).parse(raw);
+    if (i.sessionDate > todayInJakarta()) throw new UserError('Sesi hanya dapat dimulai untuk hari ini atau tanggal sebelumnya');
+    const session = await mutate((db) => startCashierSession(db, i));
+    revalidatePath('/sales/cashier');
+    revalidatePath('/sales/cashier/cart');
+    return { ok: true as const, session };
+  } catch (e) { return fail(e); }
+}
+export async function closeCashierSessionAction(raw: unknown) {
+  try {
+    await requireSession();
+    const i = z.object({
+      sessionId: z.string().uuid(),
+      closingStock: z.object({
+        'dimsum-kukus': z.number().int().min(0),
+        'dimsum-goreng': z.number().int().min(0),
+      }),
+    }).parse(raw);
+    const session = await mutate((db) => closeCashierSession(db, i));
+    revalidatePath('/sales/cashier');
+    revalidatePath('/sales/cashier/cart');
+    revalidatePath('/sales/history');
+    return { ok: true as const, session };
+  } catch (e) { return fail(e); }
+}
+export async function reopenCashierSessionAction(raw: unknown) {
+  try {
+    await requireSession();
+    const sessionId = z.string().uuid().parse(raw);
+    const session = await mutate((db) => reopenCashierSession(db, sessionId));
+    revalidatePath('/sales/cashier');
+    revalidatePath('/sales/cashier/menu');
+    revalidatePath('/sales/cashier/cart');
+    return { ok: true as const, session };
   } catch (e) { return fail(e); }
 }
 export async function deleteProductAction(raw: unknown) {
@@ -303,6 +353,8 @@ export async function recordSaleAction(raw: unknown) {
     revalidatePath('/sales/history');
     revalidatePath('/sales/report');
     revalidatePath('/sales');
+    revalidatePath('/sales/cashier');
+    revalidatePath('/sales/cashier/cart');
     revalidatePath('/');
     return { ok: true as const, sale };
   } catch (e) { return fail(e); }

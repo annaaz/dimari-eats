@@ -3,7 +3,7 @@ import type { Kind } from '@dimari/domain';
 import ing from '../../../../seed/ingredients.json';
 import sup from '../../../../seed/suppliers.json';
 import bat from '../../../../seed/batches.json';
-import type { Batch, BranchStock, DB, Item, Product, ProductType, SaleAddOn, Sale, SaleItem, StockRestock, Supplier } from './types';
+import type { Batch, BranchStock, CashierSession, DB, Item, Product, ProductType, SaleAddOn, Sale, SaleItem, StockRestock, Supplier } from './types';
 import { defaultMentaiRecipe, type MentaiRecipe, type MentaiRecipeUpdate, type MentaiUnit } from './mentai';
 import { defaultFinalHppConfig, type FinalHppConfig } from './final-mentai';
 import { defaultProductCategory } from './products';
@@ -40,6 +40,7 @@ export function seedDb(): DB {
       Okaz: { 'dimsum-kukus': 0, 'dimsum-goreng': 0 },
       Madusari: { 'dimsum-kukus': 0, 'dimsum-goreng': 0 },
     },
+    cashierSessions: [],
     stockHistory: [],
   };
 }
@@ -79,12 +80,19 @@ async function loadFrom(client: PoolClient): Promise<DB> {
     'select branch, product_type, quantity from dimari_stock_settings',
   );
   const stockHistoryRows = await client.query<{
-    id: string; branch: string; product_type: ProductType; restock_date: string | Date;
+    id: string; session_id: string | null; branch: string; product_type: ProductType; restock_date: string | Date;
     previous_quantity: number; quantity: number; recorded_at: string | Date;
-  }>('select id, branch, product_type, restock_date, previous_quantity, quantity, recorded_at from dimari_stock_history order by recorded_at desc');
+  }>('select id, session_id, branch, product_type, restock_date, previous_quantity, quantity, recorded_at from dimari_stock_history order by recorded_at desc');
+  const cashierSessionRows = await client.query<{
+    id: string; branch: string; session_date: string | Date; status: CashierSession['status'];
+    opening_kukus: number; opening_goreng: number; closing_kukus: number | null; closing_goreng: number | null;
+    opened_at: string | Date; closed_at: string | Date | null;
+  }>('select id, branch, session_date, status, opening_kukus, opening_goreng, closing_kukus, closing_goreng, opened_at, closed_at from dimari_cashier_sessions order by session_date desc, branch');
   const saleRows = await client.query<{
-    id: string; sold_on: string | Date; sold_at: string | Date | null; total_revenue: string; total_cost: string; payment_method: Sale['paymentMethod']; session_name: string; branch: string; notes: string | null;
-  }>('select id, sold_on, sold_at, total_revenue, total_cost, payment_method, session_name, branch, notes from dimari_sales order by sold_on desc, id');
+    id: string; session_id: string | null; sold_on: string | Date; sold_at: string | Date | null; total_revenue: string; total_cost: string;
+    payment_method: 'cash' | 'cashless' | 'transfer' | 'ewallet'; cash_received: string | null; cash_change: string | null;
+    session_name: string; branch: string; notes: string | null;
+  }>('select id, coalesce(session_id, cashier_session_id) as session_id, sold_on, sold_at, total_revenue, total_cost, payment_method, cash_received, cash_change, session_name, branch, notes from dimari_sales order by sold_on desc, id');
   const saleItemRows = await client.query<{
     id: string; sale_id: string; product_id: string; quantity: number; unit_price: string; unit_cost: string; subtotal_revenue: string; subtotal_cost: string; add_ons: SaleAddOn[];
   }>('select id, sale_id, product_id, quantity, unit_price, unit_cost, subtotal_revenue, subtotal_cost, add_ons from dimari_sale_items order by sale_id, id');
@@ -163,11 +171,14 @@ async function loadFrom(client: PoolClient): Promise<DB> {
     })),
     sales: saleRows.rows.map((row): Sale => ({
       id: row.id,
+      ...(row.session_id ? { sessionId: row.session_id } : {}),
       soldOn: dateText(row.sold_on),
       ...(row.sold_at ? { soldAt: new Date(row.sold_at).toISOString() } : {}),
       totalRevenue: Number(row.total_revenue),
       totalCost: Number(row.total_cost),
-      paymentMethod: row.payment_method,
+      paymentMethod: row.payment_method === 'cash' ? 'cash' : 'cashless',
+      ...(row.cash_received !== null ? { cashReceived: Number(row.cash_received) } : {}),
+      ...(row.cash_change !== null ? { cashChange: Number(row.cash_change) } : {}),
       sessionName: row.session_name,
       branch: row.branch,
       ...(row.notes ? { notes: row.notes } : {}),
@@ -182,8 +193,27 @@ async function loadFrom(client: PoolClient): Promise<DB> {
       };
       return result;
     }, {}),
+    cashierSessions: cashierSessionRows.rows.map((row): CashierSession => ({
+      id: row.id,
+      branch: row.branch,
+      sessionDate: dateText(row.session_date),
+      status: row.status,
+      openingStock: {
+        'dimsum-kukus': row.opening_kukus,
+        'dimsum-goreng': row.opening_goreng,
+      },
+      ...(row.closing_kukus !== null && row.closing_goreng !== null ? {
+        closingStock: {
+          'dimsum-kukus': row.closing_kukus,
+          'dimsum-goreng': row.closing_goreng,
+        },
+      } : {}),
+      openedAt: new Date(row.opened_at).toISOString(),
+      ...(row.closed_at ? { closedAt: new Date(row.closed_at).toISOString() } : {}),
+    })),
     stockHistory: stockHistoryRows.rows.map((row): StockRestock => ({
       id: row.id,
+      ...(row.session_id ? { sessionId: row.session_id } : {}),
       branch: row.branch,
       productType: row.product_type,
       restockDate: dateText(row.restock_date),
@@ -306,12 +336,25 @@ async function persist(
       );
     }
   }
+  for (const session of db.cashierSessions) {
+    await client.query(
+      `insert into dimari_cashier_sessions
+       (id, branch, session_date, status, opening_kukus, opening_goreng, closing_kukus, closing_goreng, opened_at, closed_at)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+       on conflict (id) do update set status = excluded.status, closing_kukus = excluded.closing_kukus,
+       closing_goreng = excluded.closing_goreng, closed_at = excluded.closed_at`,
+      [session.id, session.branch, session.sessionDate, session.status,
+        session.openingStock['dimsum-kukus'], session.openingStock['dimsum-goreng'],
+        session.closingStock?.['dimsum-kukus'] ?? null, session.closingStock?.['dimsum-goreng'] ?? null,
+        session.openedAt, session.closedAt ?? null],
+    );
+  }
   for (const history of db.stockHistory) {
     await client.query(
-      `insert into dimari_stock_history (id, branch, product_type, restock_date, previous_quantity, quantity, recorded_at)
-       values ($1, $2, $3, $4, $5, $6, $7)
+      `insert into dimari_stock_history (id, session_id, branch, product_type, restock_date, previous_quantity, quantity, recorded_at)
+       values ($1, $2, $3, $4, $5, $6, $7, $8)
        on conflict (id) do nothing`,
-      [history.id, history.branch, history.productType, history.restockDate, history.previousQuantity,
+      [history.id, history.sessionId ?? null, history.branch, history.productType, history.restockDate, history.previousQuantity,
         history.quantity, history.recordedAt],
     );
   }
@@ -327,13 +370,15 @@ async function persist(
   }
   for (const sale of db.sales) {
     await client.query(
-      `insert into dimari_sales (id, sold_on, sold_at, total_revenue, total_cost, payment_method, session_name, branch, notes)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+      `insert into dimari_sales
+       (id, session_id, sold_on, sold_at, total_revenue, total_cost, payment_method, cash_received, cash_change, session_name, branch, notes)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
        on conflict (id) do update set sold_on = excluded.sold_on, total_revenue = excluded.total_revenue,
        total_cost = excluded.total_cost, payment_method = excluded.payment_method,
-       sold_at = excluded.sold_at, session_name = excluded.session_name, branch = excluded.branch, notes = excluded.notes`,
-      [sale.id, sale.soldOn, sale.soldAt ?? null, sale.totalRevenue, sale.totalCost, sale.paymentMethod,
-        sale.sessionName, sale.branch, sale.notes ?? null],
+       cash_received = excluded.cash_received, cash_change = excluded.cash_change,
+       session_id = excluded.session_id, sold_at = excluded.sold_at, session_name = excluded.session_name, branch = excluded.branch, notes = excluded.notes`,
+      [sale.id, sale.sessionId ?? null, sale.soldOn, sale.soldAt ?? null, sale.totalRevenue, sale.totalCost, sale.paymentMethod,
+        sale.cashReceived ?? null, sale.cashChange ?? null, sale.sessionName, sale.branch, sale.notes ?? null],
     );
     await client.query('delete from dimari_sale_items where sale_id = $1', [sale.id]);
     for (const item of sale.items) {
@@ -391,6 +436,7 @@ export function importSnapshot(db: DB): Promise<void> {
         (select count(*) from dimari_batches) +
         (select count(*) from dimari_batch_drafts) +
         (select count(*) from dimari_products) +
+        (select count(*) from dimari_cashier_sessions) +
         (select count(*) from dimari_sales) as total`,
     );
     if (Number(counts.rows[0].total) > 0) {

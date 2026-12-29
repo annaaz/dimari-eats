@@ -4,9 +4,10 @@ import type { Sale, Product } from '@/lib/types';
 interface SalesListProps {
   sales: Sale[];
   products?: Product[];
+  focusedSaleId?: string;
 }
 
-export default function SalesList({ sales, products = [] }: SalesListProps) {
+export default function SalesList({ sales, products = [], focusedSaleId }: SalesListProps) {
   const getProductName = (productId: string) => {
     const product = products.find((p) => p.id === productId);
     return product?.name || productId;
@@ -21,17 +22,28 @@ export default function SalesList({ sales, products = [] }: SalesListProps) {
         const profit = sale.totalRevenue - sale.totalCost;
         const profitMargin = sale.totalRevenue > 0 ? (profit / sale.totalRevenue) * 100 : 0;
         return (
-          <li key={sale.id} className="overflow-hidden border border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-900">
-            <div className="flex items-center justify-between gap-3 border-b border-neutral-100 bg-neutral-50 px-4 py-3 dark:border-neutral-800 dark:bg-neutral-950">
-              <div className="flex items-center gap-3">
+          <li
+            key={sale.id}
+            id={`sale-${sale.id}`}
+            className={`overflow-hidden border border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-900 ${
+              sale.id === focusedSaleId ? 'ring-2 ring-red-500' : ''
+            }`}
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-neutral-100 bg-neutral-50 px-4 py-3 dark:border-neutral-800 dark:bg-neutral-950 sm:items-center">
+              <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2">
                 <span className="text-sm font-bold">{shortDate(sale.soldOn)}</span>
                 {saleTime(sale) && <span className="text-xs font-semibold text-neutral-500">{saleTime(sale)} WIB</span>}
                 <span className="border border-amber-200 bg-amber-50 px-2 py-1 text-[10px] font-semibold uppercase text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200">
-                    {sale.paymentMethod === 'cash' ? 'Tunai' : sale.paymentMethod === 'transfer' ? 'Transfer' : 'E-wallet'}
+                    {sale.paymentMethod === 'cash' ? 'Cash' : 'Cashless'}
                   </span>
+                {sale.paymentMethod === 'cash' && sale.cashReceived !== undefined && sale.cashChange !== undefined && (
+                  <span className="text-xs text-neutral-500">
+                    Diterima {rp(sale.cashReceived)} · Kembalian {rp(sale.cashChange)}
+                  </span>
+                )}
                 <span className="text-xs text-neutral-500">{sale.sessionName} · {sale.branch}</span>
               </div>
-              <div className="text-right">
+              <div className="shrink-0 text-right">
                 <div className="text-lg font-bold">{rp(sale.totalRevenue)}</div>
                 <div className="text-[11px] text-neutral-500">
                   Laba <span className={profit >= 0 ? 'font-semibold text-emerald-700' : 'font-semibold text-red-700'}>{rp(profit)}</span>

@@ -2,8 +2,9 @@
 import { randomUUID } from 'node:crypto';
 import { assertUnitForKind, chickenLot, costBatch, effectivePricePerBase, toBase, type BatchMetrics, type Kind, type Unit } from '@dimari/domain';
 import { slug } from './db';
-import type { Batch, BatchCostLine, BatchDraft, DB, PrintRun, Product, ProductCategory, ProductType, Purchase, Sale, SaleItem, Supplier } from './types';
+import type { Batch, BatchCostLine, BatchDraft, CashierSession, DB, PrintRun, Product, ProductCategory, ProductType, Purchase, Sale, SaleItem, Supplier } from './types';
 import { defaultProductCategory } from './products';
+import { todayInJakarta } from './period';
 
 export class UserError extends Error {}
 const today = () => new Date().toISOString().slice(0, 10);
@@ -366,8 +367,10 @@ export function deleteProduct(db: DB, productId: string): void {
 }
 
 export interface SaleInput {
+  sessionId: string;
   soldOn?: string;
   paymentMethod: Sale['paymentMethod'];
+  cashReceived?: number;
   sessionName: string;
   branch: string;
   notes?: string;
@@ -381,15 +384,20 @@ export interface SaleInput {
 
 export function setProductStock(
   db: DB,
-  i: { branch: string; productType: ProductType; quantity: number; restockDate: string },
+  i: { branch: string; productType: ProductType; quantity: number; restockDate: string; sessionId?: string },
 ): void {
   if (i.quantity < 0) throw new UserError('Jumlah stok tidak boleh negatif');
+  const session = i.sessionId ? db.cashierSessions.find((entry) => entry.id === i.sessionId) : undefined;
+  if (i.sessionId && (!session || session.status !== 'open' || session.branch !== i.branch || session.sessionDate !== i.restockDate)) {
+    throw new UserError('Sesi kasir tidak aktif untuk cabang dan tanggal ini');
+  }
   const branchStock = db.stock[i.branch] ?? { 'dimsum-kukus': 0, 'dimsum-goreng': 0 };
   const previousQuantity = branchStock[i.productType];
   branchStock[i.productType] = i.quantity;
   db.stock[i.branch] = branchStock;
   db.stockHistory.push({
     id: randomUUID(),
+    ...(session ? { sessionId: session.id } : {}),
     branch: i.branch,
     productType: i.productType,
     restockDate: i.restockDate,
@@ -399,8 +407,99 @@ export function setProductStock(
   });
 }
 
+export function startCashierSession(
+  db: DB,
+  i: { branch: string; sessionDate: string; openingStock?: Record<ProductType, number> },
+): CashierSession {
+  const parsedDate = /^\d{4}-\d{2}-\d{2}$/.test(i.sessionDate)
+    ? new Date(`${i.sessionDate}T00:00:00.000Z`)
+    : undefined;
+  if (!parsedDate || Number.isNaN(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== i.sessionDate) {
+    throw new UserError('Tanggal sesi tidak valid');
+  }
+  const existing = db.cashierSessions.find((session) =>
+    session.branch === i.branch && session.sessionDate === i.sessionDate);
+  if (existing) {
+    if (existing.status === 'closed') throw new UserError('Sesi cabang ini sudah ditutup untuk tanggal tersebut');
+    return existing;
+  }
+  const branchSessions = db.cashierSessions
+    .filter((session) => session.branch === i.branch)
+    .sort((left, right) => right.sessionDate.localeCompare(left.sessionDate));
+  if (branchSessions.some((session) => session.status === 'open')) {
+    throw new UserError('Tutup sesi cabang yang masih terbuka sebelum memulai sesi berikutnya');
+  }
+  const previousSession = branchSessions[0];
+  if (previousSession && i.sessionDate <= previousSession.sessionDate) {
+    throw new UserError('Sesi baru harus menggunakan tanggal setelah sesi terakhir');
+  }
+  const currentStock = previousSession?.closingStock
+    ?? db.stock[i.branch]
+    ?? { 'dimsum-kukus': 0, 'dimsum-goreng': 0 };
+  const openingStock = i.openingStock ?? currentStock;
+  if (Object.values(openingStock).some((quantity) => !Number.isInteger(quantity) || quantity < 0)) {
+    throw new UserError('Jumlah stok awal tidak valid');
+  }
+  db.stock[i.branch] = { ...openingStock };
+  const session: CashierSession = {
+    id: randomUUID(),
+    branch: i.branch,
+    sessionDate: i.sessionDate,
+    status: 'open',
+    openingStock: { ...openingStock },
+    openedAt: new Date().toISOString(),
+  };
+  db.cashierSessions.push(session);
+  return session;
+}
+
+export function closeCashierSession(
+  db: DB,
+  i: { sessionId: string; closingStock: Record<ProductType, number> },
+): CashierSession {
+  const session = db.cashierSessions.find((entry) => entry.id === i.sessionId);
+  if (!session) throw new UserError('Sesi kasir tidak ditemukan');
+  if (session.status !== 'open') throw new UserError('Sesi kasir sudah ditutup');
+  if (Object.values(i.closingStock).some((quantity) => !Number.isInteger(quantity) || quantity < 0)) {
+    throw new UserError('Jumlah stok penutupan tidak valid');
+  }
+  session.status = 'closed';
+  session.closingStock = { ...i.closingStock };
+  session.closedAt = new Date().toISOString();
+  db.stock[session.branch] = { ...i.closingStock };
+  return session;
+}
+
+export function reopenCashierSession(db: DB, sessionId: string): CashierSession {
+  const session = db.cashierSessions.find((entry) => entry.id === sessionId);
+  if (!session) throw new UserError('Sesi kasir tidak ditemukan');
+  if (session.status !== 'closed') throw new UserError('Sesi kasir masih terbuka');
+  if (session.sessionDate !== todayInJakarta()) {
+    throw new UserError('Hanya sesi hari ini yang dapat dibuka kembali');
+  }
+  if (db.cashierSessions.some((entry) =>
+    entry.branch === session.branch && entry.status === 'open')) {
+    throw new UserError('Tutup sesi cabang yang masih terbuka terlebih dahulu');
+  }
+  const latestSession = db.cashierSessions
+    .filter((entry) => entry.branch === session.branch)
+    .sort((left, right) => right.sessionDate.localeCompare(left.sessionDate))[0];
+  if (latestSession?.id !== session.id) {
+    throw new UserError('Sesi ini tidak dapat dibuka kembali karena sudah ada sesi setelahnya');
+  }
+  session.status = 'open';
+  session.closingStock = undefined;
+  session.closedAt = undefined;
+  return session;
+}
+
 export function recordSale(db: DB, i: SaleInput): Sale {
   if (i.items.length === 0) throw new UserError('Penjualan harus memiliki minimal satu item');
+  const soldOn = i.soldOn ?? todayInJakarta();
+  const session = db.cashierSessions.find((entry) => entry.id === i.sessionId);
+  if (!session || session.status !== 'open' || session.branch !== i.branch || session.sessionDate !== soldOn) {
+    throw new UserError('Tidak ada sesi kasir yang aktif untuk cabang dan tanggal ini');
+  }
   const saleId = randomUUID();
   let totalRevenue = 0;
   let totalCost = 0;
@@ -462,13 +561,24 @@ export function recordSale(db: DB, i: SaleInput): Sale {
     });
   }
 
+  const cashReceived = i.cashReceived;
+  if (i.paymentMethod === 'cash' &&
+    (cashReceived === undefined || !Number.isSafeInteger(cashReceived) || cashReceived < totalRevenue)) {
+    throw new UserError('Uang tunai yang diterima harus sama dengan atau lebih besar dari total transaksi');
+  }
+
   const sale: Sale = {
     id: saleId,
-    soldOn: i.soldOn ?? today(),
+    sessionId: session.id,
+    soldOn,
     soldAt: new Date().toISOString(),
     totalRevenue,
     totalCost,
     paymentMethod: i.paymentMethod,
+    ...(i.paymentMethod === 'cash' && cashReceived !== undefined ? {
+      cashReceived,
+      cashChange: cashReceived - totalRevenue,
+    } : {}),
     sessionName: i.sessionName,
     branch: i.branch,
     ...(i.notes ? { notes: i.notes } : {}),

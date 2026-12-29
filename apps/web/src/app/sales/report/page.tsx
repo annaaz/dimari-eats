@@ -64,7 +64,7 @@ export default async function ReportPage() {
           {Object.entries(salesByPayment).map(([method, amount]) => (
             <div key={method} className="flex items-center justify-between border-b border-neutral-200 py-2 dark:border-neutral-800">
               <span className="font-semibold">
-                {method === 'cash' ? 'Tunai' : method === 'transfer' ? 'Transfer' : 'E-wallet'}
+                {method === 'cash' ? 'Cash' : 'Cashless'}
               </span>
               <span className="font-bold">{rp(amount)}</span>
             </div>

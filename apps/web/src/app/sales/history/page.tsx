@@ -1,9 +1,10 @@
 import { load } from '@/lib/db';
 import { sortedSales } from '@/lib/services';
 import { Card, Field, Hint, inputCls } from '@/components/ui';
-import { datePeriod, isWithinPeriod } from '@/lib/period';
+import { datePeriod, isWithinPeriod, todayInJakarta } from '@/lib/period';
 import { rp } from '@/lib/format';
-import SalesList from '@/components/SalesList';
+import { groupSalesByCashierSession } from '@/lib/sales-sessions';
+import SalesSessionsList from '@/components/SalesSessionsList';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,11 +17,13 @@ export default async function HistoryPage({
     branch?: string | string[];
     all?: string | string[];
     sort?: string | string[];
+    saleId?: string | string[];
   }>;
 }) {
   const params = await searchParams;
-  const today = new Date().toISOString().slice(0, 10);
-  const period = params.all === '1'
+  const today = todayInJakarta();
+  const allDates = (Array.isArray(params.all) ? params.all[0] : params.all) === '1';
+  const period = allDates
     ? datePeriod({})
     : datePeriod({
         from: params.from ?? today,
@@ -30,13 +33,26 @@ export default async function HistoryPage({
   const branch = requestedBranch === 'Okaz' || requestedBranch === 'Madusari' ? requestedBranch : 'all';
   const requestedSort = Array.isArray(params.sort) ? params.sort[0] : params.sort;
   const sort = requestedSort === 'oldest' ? 'oldest' : 'newest';
+  const focusedSaleId = Array.isArray(params.saleId) ? params.saleId[0] : params.saleId;
   const db = await load();
   const sales = sortedSales(db).filter((sale) =>
     isWithinPeriod(sale.soldOn, period) && (branch === 'all' || sale.branch === branch));
   if (sort === 'oldest') sales.reverse();
+  const sessions = db.cashierSessions.filter((session) =>
+    isWithinPeriod(session.sessionDate, period) && (branch === 'all' || session.branch === branch));
+  const sessionGroups = groupSalesByCashierSession(sessions, sales);
+  if (sort === 'oldest') sessionGroups.reverse();
   const totalRevenue = sales.reduce((sum, sale) => sum + sale.totalRevenue, 0);
   const totalCost = sales.reduce((sum, sale) => sum + sale.totalCost, 0);
   const profit = totalRevenue - totalCost;
+  const paymentTotals = sales.reduce((totals, sale) => {
+    totals[sale.paymentMethod].amount += sale.totalRevenue;
+    totals[sale.paymentMethod].count += 1;
+    return totals;
+  }, {
+    cash: { amount: 0, count: 0 },
+    cashless: { amount: 0, count: 0 },
+  });
   const soldPcs = sales.reduce((totals, sale) => {
     for (const item of sale.items) {
       const product = db.products.find((candidate) => candidate.id === item.productId);
@@ -56,16 +72,13 @@ export default async function HistoryPage({
 
       <Card className="space-y-3">
         <div>
-          <h2 className="font-bold">Filter riwayat</h2>
-          <p className="text-xs text-neutral-500">Tampilkan transaksi pada periode dan branch tertentu.</p>
+          <h2 className="font-bold">Filter transaksi</h2>
+          <p className="text-xs text-neutral-500">Periode tanggal diatur melalui filter periode di atas.</p>
         </div>
-        <form method="get" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-          <Field label="Dari tanggal">
-            <input className={inputCls} type="date" name="from" defaultValue={period.from ?? ''} />
-          </Field>
-          <Field label="Sampai tanggal">
-            <input className={inputCls} type="date" name="to" defaultValue={period.to ?? ''} />
-          </Field>
+        <form method="get" className="grid gap-3 sm:grid-cols-3">
+          {period.from && <input type="hidden" name="from" value={period.from} />}
+          {period.to && <input type="hidden" name="to" value={period.to} />}
+          {!period.from && !period.to && <input type="hidden" name="all" value="1" />}
           <Field label="Branch">
             <select className={inputCls} name="branch" defaultValue={branch}>
               <option value="all">Semua branch</option>
@@ -79,30 +92,50 @@ export default async function HistoryPage({
               <option value="oldest">Terlama</option>
             </select>
           </Field>
-          <div className="flex items-end">
+          <div className="flex items-end sm:col-span-3">
             <button type="submit" className="w-full bg-red-700 px-4 py-2 text-sm font-semibold text-white hover:bg-red-800">
-              Terapkan filter
+              Terapkan branch & urutan
             </button>
           </div>
         </form>
       </Card>
 
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Card>
-          <p className="text-xs text-neutral-500">Pendapatan</p>
-          <p className="mt-1 text-xl font-bold text-red-800">{rp(totalRevenue)}</p>
-        </Card>
-        <Card>
-          <p className="text-xs text-neutral-500">Biaya</p>
-          <p className="mt-1 text-xl font-bold">{rp(totalCost)}</p>
-        </Card>
-        <Card>
-          <p className="text-xs text-neutral-500">Laba</p>
-          <p className={`mt-1 text-xl font-bold ${profit >= 0 ? 'text-emerald-700' : 'text-red-700'}`}>{rp(profit)}</p>
-        </Card>
+      <div>
+        <p className="mb-2 text-xs text-neutral-500">Ringkasan dari {sales.length} transaksi sesuai filter tanggal dan branch</p>
+        <div className="grid grid-cols-3 gap-2 sm:gap-3">
+          <Card>
+            <p className="text-[10px] text-neutral-500 sm:text-xs">Pendapatan</p>
+            <p className="mt-1 whitespace-nowrap text-[11px] font-bold text-red-800 sm:text-xl">{rp(totalRevenue)}</p>
+          </Card>
+          <Card>
+            <p className="text-[10px] text-neutral-500 sm:text-xs">Biaya</p>
+            <p className="mt-1 whitespace-nowrap text-[11px] font-bold sm:text-xl">{rp(totalCost)}</p>
+          </Card>
+          <Card>
+            <p className="text-[10px] text-neutral-500 sm:text-xs">Laba</p>
+            <p className={`mt-1 whitespace-nowrap text-[11px] font-bold sm:text-xl ${profit >= 0 ? 'text-emerald-700' : 'text-red-700'}`}>{rp(profit)}</p>
+          </Card>
+        </div>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2">
+      <Card className="space-y-2">
+        <div>
+          <h2 className="text-sm font-bold">Rincian pendapatan sesuai filter</h2>
+          <p className="text-[10px] text-neutral-500">Berdasarkan metode pembayaran pada transaksi terfilter</p>
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <div className="border border-amber-100 p-3">
+            <p className="text-xs text-neutral-500">Cash · {paymentTotals.cash.count} transaksi</p>
+            <p className="mt-1 whitespace-nowrap text-sm font-bold text-red-800 sm:text-base">{rp(paymentTotals.cash.amount)}</p>
+          </div>
+          <div className="border border-amber-100 p-3">
+            <p className="text-xs text-neutral-500">Cashless · {paymentTotals.cashless.count} transaksi</p>
+            <p className="mt-1 whitespace-nowrap text-sm font-bold sm:text-base">{rp(paymentTotals.cashless.amount)}</p>
+          </div>
+        </div>
+      </Card>
+
+      <div className="grid grid-cols-2 gap-2 sm:gap-3">
         <Card className="flex items-center justify-between gap-3">
           <div>
             <p className="text-xs text-neutral-500">Dimsum Kukus terjual</p>
@@ -119,16 +152,16 @@ export default async function HistoryPage({
         </Card>
       </div>
 
-      {sales.length > 0 ? (
+      {sessionGroups.length > 0 ? (
         <Card className="space-y-3">
           <div className="flex items-center justify-between gap-3 border-b border-neutral-200 pb-3 dark:border-neutral-800">
             <div>
-              <h2 className="font-bold">Transaksi</h2>
-              <p className="text-xs text-neutral-500">{sales.length} transaksi ditemukan</p>
+              <h2 className="font-bold">Sesi & transaksi</h2>
+              <p className="text-xs text-neutral-500">{sessionGroups.length} sesi · {sales.length} transaksi</p>
             </div>
             <span className="text-xs font-semibold text-neutral-500">{branch === 'all' ? 'Semua branch' : branch}</span>
           </div>
-          <SalesList sales={sales} products={db.products} />
+          <SalesSessionsList groups={sessionGroups} products={db.products} focusedSaleId={focusedSaleId} />
         </Card>
       ) : (
         <Card className="py-10 text-center">

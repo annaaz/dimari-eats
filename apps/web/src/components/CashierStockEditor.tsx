@@ -2,8 +2,8 @@
 import { useEffect, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { setProductStockAction } from '@/app/actions';
-import { productTypes } from '@/lib/products';
-import type { ProductType } from '@/lib/types';
+import { stockProductTypes } from '@/lib/products';
+import type { StockProductType } from '@/lib/types';
 import type { BranchStock } from '@/lib/types';
 import type { StockRestock } from '@/lib/types';
 import NumericInput from './NumericInput';
@@ -31,7 +31,7 @@ export default function CashierStockEditor({
   sessionId: string;
   sessionDate: string;
   history: StockRestock[];
-  onChange: (productType: ProductType, quantity: number) => void;
+  onChange: (productType: StockProductType, quantity: number) => void;
 }) {
   const router = useRouter();
   const [values, setValues] = useState(stock[branch]);
@@ -49,7 +49,7 @@ export default function CashierStockEditor({
   useEffect(() => setRestockDate(sessionDate), [sessionDate]);
 
   const save = () => startTransition(async () => {
-    const results = await Promise.all(productTypes.map((type) =>
+    const results = await Promise.all(stockProductTypes.map((type) =>
       setProductStockAction({
         productType: type.id,
         branch,
@@ -59,7 +59,7 @@ export default function CashierStockEditor({
       })));
     const failed = results.find((result) => !result.ok);
     if (!failed) {
-      productTypes.forEach((type) => onChange(type.id, Number(values[type.id])));
+      stockProductTypes.forEach((type) => onChange(type.id, Number(values[type.id])));
       setError('');
       router.refresh();
     } else {
@@ -71,7 +71,7 @@ export default function CashierStockEditor({
     <div className="space-y-2">
       <p className="text-xs font-semibold text-neutral-500">Stok</p>
       <div className="grid gap-3 sm:grid-cols-2">
-        {productTypes.map((type) => (
+        {stockProductTypes.map((type) => (
           <label key={type.id} className="block whitespace-nowrap text-[11px] font-semibold text-neutral-500">
             {type.id === 'dimsum-kukus' ? 'Kukus' : 'Goreng'}
             <NumericInput

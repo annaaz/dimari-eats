@@ -7,7 +7,7 @@ import { rp } from '@/lib/format';
 import { cashierCartStorageKey, type CashierCartDraft, type CashierCartSelection } from '@/lib/cashier-cart';
 import { productCategoryLabel } from '@/lib/products';
 import { todayInJakarta } from '@/lib/period';
-import type { BranchStock, CashierSession, Product, ProductType } from '@/lib/types';
+import type { BranchStock, CashierSession, Product } from '@/lib/types';
 import { Card, ErrorText, Field, btnCls, inputCls } from './ui';
 import NumericInput from './NumericInput';
 
@@ -88,7 +88,9 @@ export default function CashierCartPage({
       const quantity = Math.max(0, Math.min(
         product?.category === 'add-ons'
           ? Number.MAX_SAFE_INTEGER
-          : stock[branch]?.[product?.productType ?? 'dimsum-kukus'] ?? 0,
+          : stock[branch]?.[
+            product && product.productType !== 'add-on' ? product.productType : 'dimsum-kukus'
+          ] ?? 0,
         (current[productId]?.quantity ?? 0) + delta,
       ));
       if (!quantity) {
@@ -183,7 +185,7 @@ export default function CashierCartPage({
                 <div className="mt-2 flex items-center gap-2">
                   <button type="button" aria-label={`Kurangi ${product.name}`} className="h-7 w-7 border" onClick={() => updateQuantity(product.id, -1)}>−</button>
                   <span className="w-6 text-center font-semibold">{selection.quantity}</span>
-                  <button type="button" aria-label={`Tambah ${product.name}`} className="h-7 w-7 bg-red-700 text-white disabled:opacity-40" disabled={!activeSession || (product.category !== 'add-ons' && selection.quantity >= (stock[branch]?.[product.productType] ?? 0))} onClick={() => updateQuantity(product.id, 1)}>+</button>
+                  <button type="button" aria-label={`Tambah ${product.name}`} className="h-7 w-7 bg-red-700 text-white disabled:opacity-40" disabled={!activeSession || (product.category !== 'add-ons' && product.productType !== 'add-on' && selection.quantity >= (stock[branch]?.[product.productType] ?? 0))} onClick={() => updateQuantity(product.id, 1)}>+</button>
                 </div>
               </div>
             </div>

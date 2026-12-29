@@ -200,7 +200,7 @@ create table if not exists dimari_products (
   name text not null unique,
   price numeric(20, 4) not null check (price >= 0),
   cost numeric(20, 4) not null default 0 check (cost >= 0),
-  portion_pcs integer check (portion_pcs in (3, 4, 6, 8, 10, 16)),
+  portion_pcs integer check (portion_pcs in (1, 3, 4, 6, 8, 10, 16)),
   category text not null default 'mentai-series',
   product_type text not null default 'dimsum-kukus',
   image_data text,
@@ -229,8 +229,60 @@ begin
   alter table dimari_stock_settings drop constraint if exists dimari_stock_settings_pkey;
   alter table dimari_stock_settings add constraint dimari_stock_settings_pkey primary key (branch, product_type);
 end $$;
+create table if not exists dimari_cashier_sessions (
+  id uuid primary key,
+  branch text not null check (branch in ('Okaz', 'Madusari')),
+  session_date date not null,
+  status text not null check (status in ('open', 'closed')),
+  opening_kukus integer not null check (opening_kukus >= 0),
+  opening_goreng integer not null check (opening_goreng >= 0),
+  closing_kukus integer check (closing_kukus >= 0),
+  closing_goreng integer check (closing_goreng >= 0),
+  opened_at timestamptz not null default now(),
+  closed_at timestamptz,
+  initial_stock jsonb not null default '{}'::jsonb,
+  unique (branch, session_date),
+  check (
+    (status = 'open' and closing_kukus is null and closing_goreng is null and closed_at is null)
+    or (status = 'closed' and closing_kukus is not null and closing_goreng is not null and closed_at is not null)
+  )
+);
+alter table dimari_cashier_sessions add column if not exists opening_kukus integer;
+alter table dimari_cashier_sessions add column if not exists opening_goreng integer;
+alter table dimari_cashier_sessions add column if not exists closing_kukus integer;
+alter table dimari_cashier_sessions add column if not exists closing_goreng integer;
+alter table dimari_cashier_sessions add column if not exists initial_stock jsonb not null default '{}'::jsonb;
+update dimari_cashier_sessions
+set opening_kukus = coalesce(opening_kukus, (initial_stock->>'dimsum-kukus')::integer, 0),
+    opening_goreng = coalesce(opening_goreng, (initial_stock->>'dimsum-goreng')::integer, 0);
+update dimari_cashier_sessions as session
+set closing_kukus = coalesce(
+      closing_kukus,
+      (select next_session.opening_kukus from dimari_cashier_sessions as next_session
+       where next_session.branch = session.branch and next_session.session_date > session.session_date
+       order by next_session.session_date limit 1),
+      (select quantity from dimari_stock_settings
+       where branch = session.branch and product_type = 'dimsum-kukus'),
+      session.opening_kukus
+    ),
+    closing_goreng = coalesce(
+      closing_goreng,
+      (select next_session.opening_goreng from dimari_cashier_sessions as next_session
+       where next_session.branch = session.branch and next_session.session_date > session.session_date
+       order by next_session.session_date limit 1),
+      (select quantity from dimari_stock_settings
+       where branch = session.branch and product_type = 'dimsum-goreng'),
+      session.opening_goreng
+    )
+where session.status = 'closed';
+alter table dimari_cashier_sessions alter column opening_kukus set not null;
+alter table dimari_cashier_sessions alter column opening_goreng set not null;
+create index if not exists dimari_cashier_sessions_date_idx on dimari_cashier_sessions (session_date desc, branch);
+create unique index if not exists dimari_cashier_sessions_one_open_per_branch_idx
+  on dimari_cashier_sessions (branch) where status = 'open';
 create table if not exists dimari_stock_history (
   id uuid primary key,
+  session_id uuid references dimari_cashier_sessions(id),
   branch text not null default 'Okaz',
   product_type text not null check (product_type in ('dimsum-kukus', 'dimsum-goreng')),
   restock_date date not null,
@@ -238,11 +290,13 @@ create table if not exists dimari_stock_history (
   quantity integer not null check (quantity >= 0),
   recorded_at timestamptz not null default now()
 );
+alter table dimari_stock_history add column if not exists session_id uuid references dimari_cashier_sessions(id);
 alter table dimari_stock_history add column if not exists branch text not null default 'Okaz';
 create index if not exists dimari_stock_history_date_idx on dimari_stock_history (restock_date desc, recorded_at desc);
 insert into dimari_stock_settings (branch, product_type, quantity)
 select 'Okaz', product_type, coalesce(sum(stock_qty), 0)
 from dimari_products
+where product_type in ('dimsum-kukus', 'dimsum-goreng')
 group by product_type
 on conflict (branch, product_type) do update set quantity = excluded.quantity;
 drop table if exists dimari_product_stock;
@@ -255,34 +309,52 @@ begin
     alter table dimari_products drop constraint dimari_products_portion_pcs_check;
   end if;
   alter table dimari_products add constraint dimari_products_portion_pcs_check
-    check (portion_pcs in (3, 4, 6, 8, 10, 16));
+    check (portion_pcs in (1, 3, 4, 6, 8, 10, 16));
 end $$;
 do $$
 begin
   alter table dimari_products drop constraint if exists dimari_products_category_check;
+  alter table dimari_products drop constraint if exists dimari_products_product_type_check;
+  alter table dimari_products drop constraint if exists dimari_products_addon_type_portion_check;
+  update dimari_products
+  set product_type = 'add-on', portion_pcs = 1
+  where category = 'add-ons';
   alter table dimari_products add constraint dimari_products_category_check check (
     category in ('classic-series', 'mentai-series', 'signature-series', 'crispy-series', 'party-box', 'mix-box', 'add-ons')
   );
-  alter table dimari_products drop constraint if exists dimari_products_product_type_check;
   alter table dimari_products add constraint dimari_products_product_type_check check (
-    product_type in ('dimsum-kukus', 'dimsum-goreng')
+    product_type in ('dimsum-kukus', 'dimsum-goreng', 'add-on')
+  );
+  alter table dimari_products add constraint dimari_products_addon_type_portion_check check (
+    (category = 'add-ons' and product_type = 'add-on' and portion_pcs = 1)
+    or (category <> 'add-ons' and product_type in ('dimsum-kukus', 'dimsum-goreng'))
   );
 end $$;
 
 create table if not exists dimari_sales (
   id uuid primary key,
+  session_id uuid references dimari_cashier_sessions(id),
   sold_on date not null,
   sold_at timestamptz,
   total_revenue numeric(20, 4) not null check (total_revenue >= 0),
   total_cost numeric(20, 4) not null default 0 check (total_cost >= 0),
-  payment_method text not null check (payment_method in ('cash', 'transfer', 'ewallet')),
+  payment_method text not null check (payment_method in ('cash', 'cashless', 'transfer', 'ewallet')),
+  cash_received numeric(20, 4) check (cash_received >= 0),
+  cash_change numeric(20, 4) check (cash_change >= 0),
   session_name text not null default 'Sesi 1',
   branch text not null default 'Main',
   notes text
 );
+alter table dimari_sales add column if not exists session_id uuid references dimari_cashier_sessions(id);
+alter table dimari_sales add column if not exists cashier_session_id uuid references dimari_cashier_sessions(id) on delete set null;
 alter table dimari_sales add column if not exists session_name text not null default 'Sesi 1';
 alter table dimari_sales add column if not exists branch text not null default 'Main';
 alter table dimari_sales add column if not exists sold_at timestamptz;
+alter table dimari_sales add column if not exists cash_received numeric(20, 4) check (cash_received >= 0);
+alter table dimari_sales add column if not exists cash_change numeric(20, 4) check (cash_change >= 0);
+alter table dimari_sales drop constraint if exists dimari_sales_payment_method_check;
+update dimari_sales set payment_method = 'cashless' where payment_method in ('transfer', 'ewallet');
+alter table dimari_sales add constraint dimari_sales_payment_method_check check (payment_method in ('cash', 'cashless'));
 create index if not exists dimari_sales_sold_on_idx on dimari_sales (sold_on desc);
 
 create table if not exists dimari_sale_items (

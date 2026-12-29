@@ -3,7 +3,7 @@ import type { Kind } from '@dimari/domain';
 import ing from '../../../../seed/ingredients.json';
 import sup from '../../../../seed/suppliers.json';
 import bat from '../../../../seed/batches.json';
-import type { Batch, BranchStock, CashierSession, DB, Item, Product, ProductType, SaleAddOn, Sale, SaleItem, StockRestock, Supplier } from './types';
+import type { Batch, BranchStock, CashierSession, DB, Item, Product, StockProductType, SaleAddOn, Sale, SaleItem, StockRestock, Supplier } from './types';
 import { defaultMentaiRecipe, type MentaiRecipe, type MentaiRecipeUpdate, type MentaiUnit } from './mentai';
 import { defaultFinalHppConfig, type FinalHppConfig } from './final-mentai';
 import { defaultProductCategory } from './products';
@@ -76,11 +76,11 @@ async function loadFrom(client: PoolClient): Promise<DB> {
     id: string; name: string; price: string; cost: string; category: Product['category']; product_type: Product['productType'];
     image_data: string | null; portion_pcs: number | null; active: boolean; ordinal: number;
   }>('select id, name, price, cost, category, product_type, image_data, portion_pcs, active, ordinal from dimari_products order by ordinal');
-  const stockRows = await client.query<{ branch: string; product_type: ProductType; quantity: number }>(
+  const stockRows = await client.query<{ branch: string; product_type: StockProductType; quantity: number }>(
     'select branch, product_type, quantity from dimari_stock_settings',
   );
   const stockHistoryRows = await client.query<{
-    id: string; session_id: string | null; branch: string; product_type: ProductType; restock_date: string | Date;
+    id: string; session_id: string | null; branch: string; product_type: StockProductType; restock_date: string | Date;
     previous_quantity: number; quantity: number; recorded_at: string | Date;
   }>('select id, session_id, branch, product_type, restock_date, previous_quantity, quantity, recorded_at from dimari_stock_history order by recorded_at desc');
   const cashierSessionRows = await client.query<{

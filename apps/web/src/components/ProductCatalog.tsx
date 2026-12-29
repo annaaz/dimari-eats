@@ -4,10 +4,11 @@ import { useRouter } from "next/navigation";
 import { deleteProductAction, updateProductAction } from "@/app/actions";
 import {
   filterProductsByCategory,
+  defaultProductType,
   productCategories,
   productCategoryLabel,
   productTypeLabels,
-  productTypes,
+  stockProductTypes,
   type ProductCategoryFilter,
 } from "@/lib/products";
 import type { Product, ProductCategory, ProductType } from "@/lib/types";
@@ -30,12 +31,12 @@ function ProductCard({ product }: { product: Product }) {
   const [price, setPrice] = useState(String(product.price));
   const [cost, setCost] = useState(String(product.cost));
   const [portionPcs, setPortionPcs] = useState<
-    "" | "3" | "4" | "6" | "8" | "10" | "16"
-  >(
-    product.portionPcs
+    "" | "1" | "3" | "4" | "6" | "8" | "10" | "16"
+  >(product.category === 'add-ons'
+    ? '1'
+    : product.portionPcs
       ? (String(product.portionPcs) as "3" | "4" | "6" | "8" | "10" | "16")
-      : "",
-  );
+      : "");
   const [active, setActive] = useState(product.active);
   const [savedName, setSavedName] = useState(product.name);
   const [savedCategory, setSavedCategory] = useState(product.category);
@@ -175,21 +176,6 @@ function ProductCard({ product }: { product: Product }) {
                 onChange={(event) => setName(event.target.value)}
               />
             </Field>
-            <Field label="Jenis dimsum">
-              <select
-                className={inputCls}
-                value={productType}
-                onChange={(event) =>
-                  setProductType(event.target.value as ProductType)
-                }
-              >
-                {productTypes.map((type) => (
-                  <option key={type.id} value={type.id}>
-                    {type.label}
-                  </option>
-                ))}
-              </select>
-            </Field>
             <Field label="Kategori produk">
               <select
                 className={inputCls}
@@ -198,7 +184,15 @@ function ProductCard({ product }: { product: Product }) {
                   const selected = productCategories.find(
                     (item) => item.id === event.target.value,
                   );
-                  if (selected) setCategory(selected.id);
+                  if (!selected) return;
+                  setCategory(selected.id);
+                  if (selected.id === 'add-ons') {
+                    setProductType('add-on');
+                    setPortionPcs('1');
+                  } else if (productType === 'add-on') {
+                    setProductType(defaultProductType);
+                    setPortionPcs('');
+                  }
                 }}
               >
                 {productCategories.map((item) => (
@@ -208,23 +202,41 @@ function ProductCard({ product }: { product: Product }) {
                 ))}
               </select>
             </Field>
-            <Field label="Porsi (opsional)">
-              <select
-                className={inputCls}
-                value={portionPcs}
-                onChange={(event) =>
-                  setPortionPcs(event.target.value as typeof portionPcs)
-                }
-              >
-                <option value="">Porsi custom</option>
-                <option value="3">3 pcs</option>
-                <option value="4">4 pcs</option>
-                <option value="6">6 pcs</option>
-                <option value="8">8 pcs</option>
-                <option value="10">10 pcs</option>
-                <option value="16">16 pcs</option>
-              </select>
-            </Field>
+            {category === 'add-ons' ? (
+              <div className="space-y-2">
+                <p className="text-xs font-semibold text-neutral-500">Jenis produk</p>
+                <p className="text-sm font-semibold">Add-on · 1 item</p>
+              </div>
+            ) : (
+              <>
+                <Field label="Jenis dimsum">
+                  <select
+                    className={inputCls}
+                    value={productType}
+                    onChange={(event) => setProductType(event.target.value as ProductType)}
+                  >
+                    {stockProductTypes.map((type) => (
+                      <option key={type.id} value={type.id}>{type.label}</option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="Porsi (opsional)">
+                  <select
+                    className={inputCls}
+                    value={portionPcs}
+                    onChange={(event) => setPortionPcs(event.target.value as typeof portionPcs)}
+                  >
+                    <option value="">Porsi custom</option>
+                    <option value="3">3 pcs</option>
+                    <option value="4">4 pcs</option>
+                    <option value="6">6 pcs</option>
+                    <option value="8">8 pcs</option>
+                    <option value="10">10 pcs</option>
+                    <option value="16">16 pcs</option>
+                  </select>
+                </Field>
+              </>
+            )}
             <label className="flex items-center gap-2 text-sm font-semibold">
               <input
                 type="checkbox"
@@ -239,7 +251,7 @@ function ProductCard({ product }: { product: Product }) {
             <h3 className="break-words text-lg font-bold">{product.name}</h3>
             <p className="mt-1 text-xs text-neutral-500">
               {productCategoryLabel(category)} ·{" "}
-              {portionPcs ? `${portionPcs} pcs` : "Porsi custom"}
+              {category === 'add-ons' ? '1 item' : portionPcs ? `${portionPcs} pcs` : "Porsi custom"}
             </p>
             <p className="mt-1 text-xs text-neutral-500">
               {productTypeLabels[productType]}

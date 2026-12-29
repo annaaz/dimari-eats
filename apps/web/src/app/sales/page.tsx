@@ -61,7 +61,9 @@ export default async function SalesPage() {
               <div key={product.id} className="flex items-center justify-between border-b border-neutral-200 py-2 dark:border-neutral-800">
                 <div>
                   <div className="font-semibold">{product.name}</div>
-                  <p className="text-xs text-neutral-500">{product.portionPcs ? `${product.portionPcs} pcs` : 'Custom'}</p>
+                  <p className="text-xs text-neutral-500">
+                    {product.category === 'add-ons' ? '1 item' : product.portionPcs ? `${product.portionPcs} pcs` : 'Custom'}
+                  </p>
                 </div>
                 <div className="text-right">
                   <div className="font-bold">{rp(product.price)}</div>

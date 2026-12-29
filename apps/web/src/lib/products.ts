@@ -1,4 +1,4 @@
-import type { Product, ProductCategory } from './types';
+import type { Product, ProductCategory, ProductType, StockProductType } from './types';
 
 export const productCategoryIds = [
   'classic-series',
@@ -26,14 +26,19 @@ const categoryLabels: Record<ProductCategory, string> = {
 };
 export const productCategories = productCategoryIds.map((id) => ({ id, label: categoryLabels[id] }));
 export const productCategoryLabel = (category: ProductCategory) => categoryLabels[category];
-export const productTypeLabels = {
+export const productTypeLabels: Record<ProductType, string> = {
   'dimsum-kukus': 'Dimsum Kukus',
   'dimsum-goreng': 'Dimsum Goreng',
-} as const;
-export const productTypes = Object.entries(productTypeLabels).map(([id, label]) => ({
-  id: id as keyof typeof productTypeLabels,
-  label,
-}));
+  'add-on': 'Add-on',
+};
+export const stockProductTypes: { id: StockProductType; label: string }[] = [
+  { id: 'dimsum-kukus', label: productTypeLabels['dimsum-kukus'] },
+  { id: 'dimsum-goreng', label: productTypeLabels['dimsum-goreng'] },
+];
+export const productTypes: { id: ProductType; label: string }[] = [
+  ...stockProductTypes,
+  { id: 'add-on', label: productTypeLabels['add-on'] },
+];
 
 export function filterProductsByCategory(products: Product[], category: ProductCategoryFilter): Product[] {
   return category === 'all' ? products : products.filter((product) => product.category === category);

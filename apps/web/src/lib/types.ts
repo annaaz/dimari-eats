@@ -55,12 +55,13 @@ export type ProductCategory =
   | 'party-box'
   | 'mix-box'
   | 'add-ons';
-export type ProductType = 'dimsum-kukus' | 'dimsum-goreng';
+export type StockProductType = 'dimsum-kukus' | 'dimsum-goreng';
+export type ProductType = StockProductType | 'add-on';
 export interface StockRestock {
   id: string;
   sessionId?: string;
   branch: string;
-  productType: ProductType;
+  productType: StockProductType;
   restockDate: string;
   previousQuantity: number;
   quantity: number;
@@ -71,12 +72,12 @@ export interface CashierSession {
   branch: string;
   sessionDate: string;
   status: 'open' | 'closed';
-  openingStock: Record<ProductType, number>;
-  closingStock?: Record<ProductType, number>;
+  openingStock: Record<StockProductType, number>;
+  closingStock?: Record<StockProductType, number>;
   openedAt: string;
   closedAt?: string;
 }
-export type BranchStock = Record<string, Record<ProductType, number>>;
+export type BranchStock = Record<string, Record<StockProductType, number>>;
 export interface ProductAddOn {
   id: string;
   name: string;
@@ -97,7 +98,7 @@ export interface Product {
   productType: ProductType;
   imageDataUrl?: string;
 
-  portionPcs?: 3 | 4 | 6 | 8 | 10 | 16;
+  portionPcs?: 1 | 3 | 4 | 6 | 8 | 10 | 16;
   active: boolean;
   ordinal: number;
 }

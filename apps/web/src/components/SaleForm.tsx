@@ -6,7 +6,7 @@ import { rp } from '@/lib/format';
 import { productCategories, productCategoryLabel } from '@/lib/products';
 import { todayInJakarta } from '@/lib/period';
 import { closeCashierSessionAction, reopenCashierSessionAction, startCashierSessionAction } from '@/app/actions';
-import type { BranchStock, CashierSession, Product, ProductCategory, ProductType, StockRestock } from '@/lib/types';
+import type { BranchStock, CashierSession, Product, ProductCategory, StockRestock } from '@/lib/types';
 import { cashierCartStorageKey, type CashierCartDraft, type CashierCartSelection } from '@/lib/cashier-cart';
 import CashierStockEditor from './CashierStockEditor';
 
@@ -32,7 +32,7 @@ export default function SaleForm({
   const today = todayInJakarta();
   const [soldOn, setSoldOn] = useState(initialDate ?? today);
   const [branch, setBranch] = useState<'Okaz' | 'Madusari'>(initialBranch ?? 'Okaz');
-  const [showAllBranches, setShowAllBranches] = useState(false);
+  const [showAllBranches, setShowAllBranches] = useState(true);
   const [paymentMethod, setPaymentMethod] = useState<'cash' | 'cashless'>('cash');
   const [notes, setNotes] = useState('');
   const [items, setItems] = useState<Record<string, CashierCartSelection>>({});
@@ -136,7 +136,7 @@ export default function SaleForm({
       setAddOnRequiredErrors((current) => ({ ...current, [productId]: true }));
       return;
     }
-    if (delta > 0 && product && product.category !== 'add-ons') {
+    if (delta > 0 && product && product.category !== 'add-ons' && product.productType !== 'add-on') {
       const currentQuantity = items[productId]?.quantity ?? 0;
       const pcsNeeded = (product.portionPcs ?? 1) * (currentQuantity + 1);
       const available = stockValues[product.productType];
@@ -670,7 +670,7 @@ export default function SaleForm({
                     <p className="text-[10px] font-semibold uppercase tracking-wide text-neutral-500">{productCategoryLabel(product.category)}</p>
                     <h3 className="mt-1 font-bold">{product.name}</h3>
                     <p className="mt-1 text-lg font-bold text-red-800">{rp(product.price)}</p>
-                    {product.category !== 'add-ons' && (
+                    {product.category !== 'add-ons' && product.productType !== 'add-on' && (
                       <p className="mt-1 text-xs font-semibold text-neutral-500">
                         Stok tersedia: {stockValues[product.productType]} pcs
                       </p>

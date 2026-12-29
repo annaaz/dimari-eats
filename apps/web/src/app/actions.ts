@@ -222,9 +222,9 @@ const productSchema = z.object({
   price: pos('Harga jual harus lebih dari 0'),
   cost: z.number({ message: 'Biaya produksi harus berupa angka' }).finite().min(0, 'Biaya produksi tidak boleh negatif'),
   category: z.enum(productCategoryIds).default('mentai-series'),
-  productType: z.enum(['dimsum-kukus', 'dimsum-goreng']).default('dimsum-kukus'),
+  productType: z.enum(['dimsum-kukus', 'dimsum-goreng', 'add-on']).default('dimsum-kukus'),
   imageDataUrl: productImageDataUrlSchema.optional(),
-  portionPcs: z.union([z.literal(3), z.literal(4), z.literal(6), z.literal(8), z.literal(10), z.literal(16), z.undefined()]).optional(),
+  portionPcs: z.union([z.literal(1), z.literal(3), z.literal(4), z.literal(6), z.literal(8), z.literal(10), z.literal(16), z.undefined()]).optional(),
 });
 const productUpdateSchema = productSchema.extend({
   productId: z.string().min(1),

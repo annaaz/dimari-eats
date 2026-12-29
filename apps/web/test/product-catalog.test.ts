@@ -159,6 +159,40 @@ test('product catalog: category and photo can be changed or cleared', () => {
   assert.equal(product.imageDataUrl, undefined);
 });
 
+test('product catalog: add-on products use their own type and a fixed one-item portion', () => {
+  const db = seedDb();
+  const product = addProduct(db, {
+    name: 'Chili Oil Type Test',
+    price: 5000,
+    cost: 1000,
+    category: 'classic-series',
+    portionPcs: 4,
+  });
+
+  updateProduct(db, {
+    productId: product.id,
+    name: product.name,
+    price: product.price,
+    cost: product.cost,
+    category: 'add-ons',
+    productType: 'dimsum-goreng',
+    portionPcs: 4,
+  });
+  assert.equal(product.productType, 'add-on');
+  assert.equal(product.portionPcs, 1);
+
+  updateProduct(db, {
+    productId: product.id,
+    name: product.name,
+    price: product.price,
+    cost: product.cost,
+    category: 'classic-series',
+    productType: 'add-on',
+  });
+  assert.equal(product.productType, 'dimsum-kukus');
+  assert.equal(product.portionPcs, undefined);
+});
+
 test('product catalog: product can be deleted', () => {
   const db = seedDb();
   const product = addProduct(db, {
@@ -202,6 +236,8 @@ test('product catalog: add-on category items are included in sale totals', () =>
     cost: 1000,
     category: 'add-ons',
   });
+  assert.equal(chiliOil.productType, 'add-on');
+  assert.equal(chiliOil.portionPcs, 1);
   const bangkokSauce = addProduct(db, {
     name: 'Saus Bangkok',
     price: 7000,
@@ -235,6 +271,32 @@ test('product catalog: add-on category items are included in sale totals', () =>
   assert.equal(sale.cashChange, 6000);
   assert.ok(sale.soldAt);
   assert.equal(db.stock.Okaz['dimsum-kukus'], 2);
+});
+
+test('standalone add-on sales do not decrease dimsum stock', () => {
+  const db = seedDb();
+  const sauce = addProduct(db, {
+    name: 'Saus Add-on Stock Test',
+    price: 5000,
+    cost: 1000,
+    category: 'add-ons',
+  });
+  setProductStock(db, { branch: 'Okaz', productType: 'dimsum-kukus', quantity: 12, restockDate: '2026-12-28' });
+  setProductStock(db, { branch: 'Okaz', productType: 'dimsum-goreng', quantity: 7, restockDate: '2026-12-28' });
+  const session = startCashierSession(db, { branch: 'Okaz', sessionDate: '2026-12-28' });
+
+  recordSale(db, {
+    sessionId: session.id,
+    soldOn: '2026-12-28',
+    paymentMethod: 'cash',
+    cashReceived: 15000,
+    sessionName: 'Sesi Harian',
+    branch: 'Okaz',
+    items: [{ productId: sauce.id, quantity: 3 }],
+  });
+
+  assert.equal(db.stock.Okaz['dimsum-kukus'], 12);
+  assert.equal(db.stock.Okaz['dimsum-goreng'], 7);
 });
 
 test('product catalog: general stock decreases after sale', () => {

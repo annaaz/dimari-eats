@@ -56,7 +56,7 @@ export default async function HistoryPage({
   const soldPcs = sales.reduce((totals, sale) => {
     for (const item of sale.items) {
       const product = db.products.find((candidate) => candidate.id === item.productId);
-      if (!product || product.category === 'add-ons') continue;
+      if (!product || product.category === 'add-ons' || product.productType === 'add-on') continue;
       const pcs = (product.portionPcs ?? 1) * item.quantity;
       totals[product.productType] += pcs;
     }

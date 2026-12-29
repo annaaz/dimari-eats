@@ -5,7 +5,7 @@ import NumericInput from './NumericInput';
 import { Card, ErrorText, Field, btnCls, inputCls } from './ui';
 import SalesIcon from './SalesIcon';
 import ProductImagePicker from './ProductImagePicker';
-import { defaultProductCategory, defaultProductType, productCategories, productTypes } from '@/lib/products';
+import { defaultProductCategory, defaultProductType, productCategories, stockProductTypes } from '@/lib/products';
 import type { ProductType } from '@/lib/types';
 
 export default function ProductForm({ onSuccess }: { onSuccess?: () => void }) {
@@ -15,7 +15,7 @@ export default function ProductForm({ onSuccess }: { onSuccess?: () => void }) {
   const [category, setCategory] = useState(defaultProductCategory);
   const [productType, setProductType] = useState<ProductType>(defaultProductType);
   const [imageDataUrl, setImageDataUrl] = useState<string>();
-  const [portionPcs, setPortionPcs] = useState<'3' | '4' | '6' | '8' | '10' | '16' | ''>('');
+  const [portionPcs, setPortionPcs] = useState<'1' | '3' | '4' | '6' | '8' | '10' | '16' | ''>('');
   const [err, setErr] = useState('');
   const [pending, start] = useTransition();
 
@@ -60,30 +60,47 @@ export default function ProductForm({ onSuccess }: { onSuccess?: () => void }) {
       <Field label="Nama produk">
         <input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} placeholder="Contoh: Mentai 4 pcs" />
       </Field>
-      <Field label="Jenis dimsum">
-        <select className={inputCls} value={productType} onChange={(event) => setProductType(event.target.value as ProductType)}>
-          {productTypes.map((type) => <option key={type.id} value={type.id}>{type.label}</option>)}
-        </select>
-      </Field>
       <Field label="Kategori produk">
         <select className={inputCls} value={category} onChange={(event) => {
           const selected = productCategories.find((option) => option.id === event.target.value);
-          if (selected) setCategory(selected.id);
+          if (!selected) return;
+          setCategory(selected.id);
+          if (selected.id === 'add-ons') {
+            setProductType('add-on');
+            setPortionPcs('1');
+          } else if (productType === 'add-on') {
+            setProductType(defaultProductType);
+            setPortionPcs('');
+          }
         }}>
           {productCategories.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
         </select>
       </Field>
-      <Field label="Porsi (opsional)">
-        <select className={inputCls} value={portionPcs} onChange={(e) => setPortionPcs(e.target.value as typeof portionPcs)}>
-          <option value="">Pilih porsi</option>
-          <option value="3">3 pcs</option>
-          <option value="4">4 pcs</option>
-          <option value="6">6 pcs</option>
-          <option value="8">8 pcs</option>
-          <option value="10">10 pcs</option>
-          <option value="16">16 pcs</option>
-        </select>
-      </Field>
+      {category === 'add-ons' ? (
+        <div className="space-y-2">
+          <p className="text-xs font-semibold text-neutral-500">Jenis produk</p>
+          <p className="text-sm font-semibold">Add-on · 1 item</p>
+        </div>
+      ) : (
+        <>
+          <Field label="Jenis dimsum">
+            <select className={inputCls} value={productType} onChange={(event) => setProductType(event.target.value as ProductType)}>
+              {stockProductTypes.map((type) => <option key={type.id} value={type.id}>{type.label}</option>)}
+            </select>
+          </Field>
+          <Field label="Porsi (opsional)">
+            <select className={inputCls} value={portionPcs} onChange={(e) => setPortionPcs(e.target.value as typeof portionPcs)}>
+              <option value="">Pilih porsi</option>
+              <option value="3">3 pcs</option>
+              <option value="4">4 pcs</option>
+              <option value="6">6 pcs</option>
+              <option value="8">8 pcs</option>
+              <option value="10">10 pcs</option>
+              <option value="16">16 pcs</option>
+            </select>
+          </Field>
+        </>
+      )}
       <div className="grid grid-cols-2 gap-2">
         <Field label="Harga jual (Rp)">
           <NumericInput className={inputCls} allowDecimal={false} placeholder="45000" value={price} onValueChange={setPrice} />

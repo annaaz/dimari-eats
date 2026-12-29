@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { assertUnitForKind, chickenLot, costBatch, effectivePricePerBase, toBase, type BatchMetrics, type Kind, type Unit } from '@dimari/domain';
 import { slug } from './db';
-import type { Batch, BatchCostLine, BatchDraft, CashierSession, DB, PrintRun, Product, ProductCategory, ProductType, Purchase, Sale, SaleItem, Supplier } from './types';
+import type { Batch, BatchCostLine, BatchDraft, CashierSession, DB, PrintRun, Product, ProductCategory, StockProductType, Purchase, Sale, SaleItem, Supplier } from './types';
 import { defaultProductCategory } from './products';
 import { todayInJakarta } from './period';
 
@@ -307,20 +307,23 @@ export function addProduct(db: DB, i: {
   category?: ProductCategory;
   productType?: Product['productType'];
   imageDataUrl?: string;
-  portionPcs?: 3 | 4 | 6 | 8 | 10 | 16;
+  portionPcs?: Product['portionPcs'];
 }): Product {
   const name = i.name.trim();
   if (db.products.some((x) => x.name.toLowerCase() === name.toLowerCase())) throw new UserError('Nama produk sudah ada');
   const maxOrdinal = db.products.reduce((max, p) => Math.max(max, p.ordinal), -1);
+  const category = i.category ?? defaultProductCategory;
   const product: Product = {
     id: slug(name) || `product-${randomUUID()}`,
     name,
     price: i.price,
     cost: i.cost,
-    category: i.category ?? defaultProductCategory,
-    productType: i.productType ?? 'dimsum-kukus',
+    category,
+    productType: category === 'add-ons'
+      ? 'add-on'
+      : i.productType && i.productType !== 'add-on' ? i.productType : 'dimsum-kukus',
     ...(i.imageDataUrl ? { imageDataUrl: i.imageDataUrl } : {}),
-    portionPcs: i.portionPcs,
+    portionPcs: category === 'add-ons' ? 1 : i.portionPcs,
     active: true,
     ordinal: maxOrdinal + 1,
   };
@@ -336,7 +339,7 @@ export function updateProduct(db: DB, i: {
   category?: ProductCategory;
   productType?: Product['productType'];
   imageDataUrl?: string | null;
-  portionPcs?: 3 | 4 | 6 | 8 | 10 | 16;
+  portionPcs?: Product['portionPcs'];
   active?: boolean;
 }): Product {
   const product = db.products.find((x) => x.id === i.productId);
@@ -345,13 +348,18 @@ export function updateProduct(db: DB, i: {
   if (db.products.some((x) => x.id !== product.id && x.name.toLowerCase() === name.toLowerCase())) {
     throw new UserError('Nama produk sudah digunakan');
   }
+  const category = i.category ?? product.category;
   product.name = name;
   product.price = i.price;
   product.cost = i.cost;
-  if (i.category !== undefined) product.category = i.category;
-  if (i.productType !== undefined) product.productType = i.productType;
+  product.category = category;
+  product.productType = category === 'add-ons'
+    ? 'add-on'
+    : i.productType && i.productType !== 'add-on'
+      ? i.productType
+      : product.productType === 'add-on' ? 'dimsum-kukus' : product.productType;
   if (i.imageDataUrl !== undefined) product.imageDataUrl = i.imageDataUrl ?? undefined;
-  product.portionPcs = i.portionPcs;
+  product.portionPcs = category === 'add-ons' ? 1 : i.portionPcs;
   if (i.active !== undefined) product.active = i.active;
   return product;
 }
@@ -384,7 +392,7 @@ export interface SaleInput {
 
 export function setProductStock(
   db: DB,
-  i: { branch: string; productType: ProductType; quantity: number; restockDate: string; sessionId?: string },
+  i: { branch: string; productType: StockProductType; quantity: number; restockDate: string; sessionId?: string },
 ): void {
   if (i.quantity < 0) throw new UserError('Jumlah stok tidak boleh negatif');
   const session = i.sessionId ? db.cashierSessions.find((entry) => entry.id === i.sessionId) : undefined;
@@ -409,7 +417,7 @@ export function setProductStock(
 
 export function startCashierSession(
   db: DB,
-  i: { branch: string; sessionDate: string; openingStock?: Record<ProductType, number> },
+  i: { branch: string; sessionDate: string; openingStock?: Record<StockProductType, number> },
 ): CashierSession {
   const parsedDate = /^\d{4}-\d{2}-\d{2}$/.test(i.sessionDate)
     ? new Date(`${i.sessionDate}T00:00:00.000Z`)
@@ -455,7 +463,7 @@ export function startCashierSession(
 
 export function closeCashierSession(
   db: DB,
-  i: { sessionId: string; closingStock: Record<ProductType, number> },
+  i: { sessionId: string; closingStock: Record<StockProductType, number> },
 ): CashierSession {
   const session = db.cashierSessions.find((entry) => entry.id === i.sessionId);
   if (!session) throw new UserError('Sesi kasir tidak ditemukan');
@@ -512,7 +520,8 @@ export function recordSale(db: DB, i: SaleInput): Sale {
     if (item.quantity <= 0) throw new UserError('Jumlah harus lebih dari 0');
     const pcsPerItem = product.portionPcs ?? 1;
     const stockReduction = pcsPerItem * item.quantity;
-    if (product.category !== 'add-ons' && (db.stock[i.branch]?.[product.productType] ?? 0) < stockReduction) {
+    if (product.category !== 'add-ons' && product.productType !== 'add-on' &&
+      (db.stock[i.branch]?.[product.productType] ?? 0) < stockReduction) {
       throw new UserError(`Stok ${product.name} tidak mencukupi`);
     }
 
@@ -587,7 +596,7 @@ export function recordSale(db: DB, i: SaleInput): Sale {
   db.sales.push(sale);
   for (const item of i.items) {
     const product = db.products.find((candidate) => candidate.id === item.productId)!;
-    if (product.category !== 'add-ons') {
+    if (product.category !== 'add-ons' && product.productType !== 'add-on') {
       const pcsPerItem = product.portionPcs ?? 1;
       db.stock[i.branch][product.productType] -= pcsPerItem * item.quantity;
     }

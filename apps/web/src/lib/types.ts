@@ -110,6 +110,7 @@ export interface Sale {
   totalRevenue: number;
   totalCost: number;
   paymentMethod: 'cash' | 'cashless';
+  orderPlatform: 'direct' | 'grabfood' | 'shopeefood';
   cashReceived?: number;
   cashChange?: number;
   sessionName: string;

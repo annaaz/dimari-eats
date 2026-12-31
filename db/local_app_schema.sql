@@ -339,6 +339,7 @@ create table if not exists dimari_sales (
   total_revenue numeric(20, 4) not null check (total_revenue >= 0),
   total_cost numeric(20, 4) not null default 0 check (total_cost >= 0),
   payment_method text not null check (payment_method in ('cash', 'cashless', 'transfer', 'ewallet')),
+  order_platform text not null default 'direct' check (order_platform in ('direct', 'grabfood', 'shopeefood')),
   cash_received numeric(20, 4) check (cash_received >= 0),
   cash_change numeric(20, 4) check (cash_change >= 0),
   session_name text not null default 'Sesi 1',
@@ -350,8 +351,12 @@ alter table dimari_sales add column if not exists cashier_session_id uuid refere
 alter table dimari_sales add column if not exists session_name text not null default 'Sesi 1';
 alter table dimari_sales add column if not exists branch text not null default 'Main';
 alter table dimari_sales add column if not exists sold_at timestamptz;
+alter table dimari_sales add column if not exists order_platform text not null default 'direct';
 alter table dimari_sales add column if not exists cash_received numeric(20, 4) check (cash_received >= 0);
 alter table dimari_sales add column if not exists cash_change numeric(20, 4) check (cash_change >= 0);
+alter table dimari_sales drop constraint if exists dimari_sales_order_platform_check;
+alter table dimari_sales add constraint dimari_sales_order_platform_check
+  check (order_platform in ('direct', 'grabfood', 'shopeefood'));
 alter table dimari_sales drop constraint if exists dimari_sales_payment_method_check;
 update dimari_sales set payment_method = 'cashless' where payment_method in ('transfer', 'ewallet');
 alter table dimari_sales add constraint dimari_sales_payment_method_check check (payment_method in ('cash', 'cashless'));

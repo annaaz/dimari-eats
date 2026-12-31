@@ -25,6 +25,7 @@ export default function CashierCartPage({
   const [soldOn, setSoldOn] = useState(todayInJakarta());
   const [branch, setBranch] = useState<'Okaz' | 'Madusari'>('Okaz');
   const [paymentMethod, setPaymentMethod] = useState<'cash' | 'cashless'>('cash');
+  const [orderPlatform, setOrderPlatform] = useState<'direct' | 'grabfood' | 'shopeefood'>('direct');
   const [cashReceived, setCashReceived] = useState('');
   const [notes, setNotes] = useState('');
   const [hydrated, setHydrated] = useState(false);
@@ -45,9 +46,19 @@ export default function CashierCartPage({
         if (draft.items) setItems(draft.items);
         if (draft.soldOn) setSoldOn(draft.soldOn);
         if (draft.branch === 'Okaz' || draft.branch === 'Madusari') setBranch(draft.branch);
-        if (draft.paymentMethod === 'cash' || draft.paymentMethod === 'cashless') setPaymentMethod(draft.paymentMethod);
-        else if (draft.paymentMethod === 'transfer' || draft.paymentMethod === 'ewallet') setPaymentMethod('cashless');
-        if (typeof draft.cashReceived === 'string') setCashReceived(draft.cashReceived);
+        const restoredPlatform = draft.orderPlatform === 'grabfood' || draft.orderPlatform === 'shopeefood'
+          ? draft.orderPlatform
+          : 'direct';
+        setOrderPlatform(restoredPlatform);
+        if (restoredPlatform !== 'direct') {
+          setPaymentMethod('cashless');
+          setCashReceived('');
+        } else if (draft.paymentMethod === 'cash' || draft.paymentMethod === 'cashless') {
+          setPaymentMethod(draft.paymentMethod);
+          if (typeof draft.cashReceived === 'string') setCashReceived(draft.cashReceived);
+        } else if (draft.paymentMethod === 'transfer' || draft.paymentMethod === 'ewallet') {
+          setPaymentMethod('cashless');
+        }
         if (typeof draft.notes === 'string') setNotes(draft.notes);
       }
     } catch {
@@ -67,11 +78,12 @@ export default function CashierCartPage({
       sessionName: 'Sesi Harian',
       branch,
       paymentMethod,
+      orderPlatform,
       ...(cashReceived ? { cashReceived } : {}),
       notes,
     };
     window.sessionStorage.setItem(cashierCartStorageKey, JSON.stringify(draft));
-  }, [hydrated, items, activeSession, soldOn, branch, paymentMethod, cashReceived, notes]);
+  }, [hydrated, items, activeSession, soldOn, branch, paymentMethod, orderPlatform, cashReceived, notes]);
 
   const entries = Object.entries(items)
     .map(([productId, selection]) => ({ product: products.find((product) => product.id === productId), selection }))
@@ -118,6 +130,7 @@ export default function CashierCartPage({
       sessionName: 'Sesi Harian',
       branch,
       paymentMethod,
+      orderPlatform,
       ...(paymentMethod === 'cash' ? { cashReceived: cashReceivedAmount } : {}),
       notes: notes.trim() || undefined,
       items: entries.map(({ product, selection }) => ({
@@ -216,19 +229,43 @@ export default function CashierCartPage({
         <Field label="Tanggal">
           <input className={inputCls} type="date" value={soldOn} onChange={(event) => setSoldOn(event.target.value)} />
         </Field>
-        <Field label="Metode pembayaran">
+        <Field label="Platform pesanan">
           <select
             className={inputCls}
-            value={paymentMethod}
+            value={orderPlatform}
             onChange={(event) => {
-              const method = event.target.value as typeof paymentMethod;
-              setPaymentMethod(method);
-              if (method === 'cashless') setCashReceived('');
+              const platform = event.target.value as typeof orderPlatform;
+              setOrderPlatform(platform);
+              if (platform !== 'direct') {
+                setPaymentMethod('cashless');
+                setCashReceived('');
+              }
             }}
           >
-            <option value="cash">Cash</option>
-            <option value="cashless">Cashless</option>
+            <option value="direct">Langsung</option>
+            <option value="grabfood">GrabFood</option>
+            <option value="shopeefood">ShopeeFood</option>
           </select>
+        </Field>
+        <Field label="Metode pembayaran">
+          {orderPlatform === 'direct' ? (
+            <select
+              className={inputCls}
+              value={paymentMethod}
+              onChange={(event) => {
+                const method = event.target.value as typeof paymentMethod;
+                setPaymentMethod(method);
+                if (method === 'cashless') setCashReceived('');
+              }}
+            >
+              <option value="cash">Cash</option>
+              <option value="cashless">Cashless</option>
+            </select>
+          ) : (
+            <div className={`${inputCls} text-neutral-500`}>
+              Cashless · dibayar melalui {orderPlatform === 'grabfood' ? 'GrabFood' : 'ShopeeFood'}
+            </div>
+          )}
         </Field>
         {paymentMethod === 'cash' && (
           <>

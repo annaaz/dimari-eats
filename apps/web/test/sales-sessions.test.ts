@@ -21,6 +21,7 @@ const sale = (id: string, branch: string, sessionId?: string, sessionName = 'Ses
   totalRevenue: 10000,
   totalCost: 5000,
   paymentMethod: 'cash',
+  orderPlatform: 'direct',
   sessionName,
   branch,
   items: [],

@@ -12,6 +12,7 @@ export interface CashierCartDraft {
   sessionName: string;
   branch: string;
   paymentMethod: 'cash' | 'cashless';
+  orderPlatform?: 'direct' | 'grabfood' | 'shopeefood';
   cashReceived?: string;
   notes: string;
 }

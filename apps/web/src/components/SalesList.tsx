@@ -1,5 +1,22 @@
 import { rp, shortDate } from '@/lib/format';
 import type { Sale, Product } from '@/lib/types';
+import Image from 'next/image';
+
+function OrderPlatformLogo({ platform }: { platform: Sale['orderPlatform'] }) {
+  if (platform === 'direct') return null;
+  const isGrab = platform === 'grabfood';
+
+  return (
+    <Image
+      src={isGrab ? '/grab.png' : '/shope.png'}
+      alt={isGrab ? 'GrabFood' : 'ShopeeFood'}
+      title={isGrab ? 'GrabFood' : 'ShopeeFood'}
+      width={40}
+      height={40}
+      className="h-10 w-10 rounded object-contain"
+    />
+  );
+}
 
 interface SalesListProps {
   sales: Sale[];
@@ -36,6 +53,7 @@ export default function SalesList({ sales, products = [], focusedSaleId }: Sales
                 <span className="border border-amber-200 bg-amber-50 px-2 py-1 text-[10px] font-semibold uppercase text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200">
                     {sale.paymentMethod === 'cash' ? 'Cash' : 'Cashless'}
                   </span>
+                <OrderPlatformLogo platform={sale.orderPlatform} />
                 {sale.paymentMethod === 'cash' && sale.cashReceived !== undefined && sale.cashChange !== undefined && (
                   <span className="text-xs text-neutral-500">
                     Diterima {rp(sale.cashReceived)} · Kembalian {rp(sale.cashChange)}

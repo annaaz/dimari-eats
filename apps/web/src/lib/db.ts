@@ -45,57 +45,75 @@ export function seedDb(): DB {
   };
 }
 async function loadFrom(client: PoolClient): Promise<DB> {
-  const itemRows = await client.query<{
+  const queryResults = await client.query(`
+    select id, name, kind, cost_group, price_per_base, base_price, grams_per_kg_chicken, priced_on from dimari_items order by name;
+    select id, name, avg_yield_pct from dimari_suppliers order by name;
+    select id, item_id, purchased_on, total_paid, qty_entered, unit_entered, qty_base, price_per_base from dimari_purchases order by purchased_on, id;
+    select id, code, made_on, supplier_id, pcs, raw_g, usable_g, used_g, chicken_total_cost, chicken_cost_per_g, isian_cost, skin_cost, estimated, ingredient_breakdown from dimari_batches order by made_on, code;
+    select batch_id, printed_on, pcs from dimari_batch_print_runs order by batch_id, ordinal;
+    select id, created_on, made_on, supplier_id, total_cost, raw_g, usable_g, used_g, qty, item_prices, skin_price from dimari_batch_drafts order by created_on, id;
+    select draft_id, printed_on, pcs from dimari_draft_print_runs order by draft_id, ordinal;
+    select id, name, price, cost, category, product_type, image_data, portion_pcs, active, ordinal from dimari_products order by ordinal;
+    select branch, product_type, quantity from dimari_stock_settings;
+    select id, session_id, branch, product_type, restock_date, previous_quantity, quantity, recorded_at from dimari_stock_history order by recorded_at desc;
+    select id, branch, session_date, status, opening_kukus, opening_goreng, closing_kukus, closing_goreng, opened_at, closed_at from dimari_cashier_sessions order by session_date desc, branch;
+    select id, coalesce(session_id, cashier_session_id) as session_id, sold_on, sold_at, total_revenue, total_cost, payment_method, order_platform, cash_received, cash_change, session_name, branch, notes from dimari_sales order by sold_on desc, id;
+    select id, sale_id, product_id, quantity, unit_price, unit_cost, subtotal_revenue, subtotal_cost, add_ons from dimari_sale_items order by sale_id, id;
+  `);
+  if (!Array.isArray(queryResults) || queryResults.length !== 13) {
+    throw new Error('Database returned an unexpected result for the batched load');
+  }
+  const resultRows = <T>(index: number) => queryResults[index].rows as T[];
+  const itemRows = { rows: resultRows<{
     id: string; name: string; kind: Kind; cost_group: Item['costGroup']; price_per_base: string;
     base_price: string; grams_per_kg_chicken: string; priced_on: string | Date | null;
-  }>('select id, name, kind, cost_group, price_per_base, base_price, grams_per_kg_chicken, priced_on from dimari_items order by name');
-  const supplierRows = await client.query<{
+  }>(0) };
+  const supplierRows = { rows: resultRows<{
     id: string; name: string; avg_yield_pct: string;
-  }>('select id, name, avg_yield_pct from dimari_suppliers order by name');
-  const purchaseRows = await client.query<{
+  }>(1) };
+  const purchaseRows = { rows: resultRows<{
     id: string; item_id: string; purchased_on: string | Date; total_paid: string; qty_entered: string;
     unit_entered: DB['purchases'][number]['unitEntered']; qty_base: string; price_per_base: string;
-  }>('select id, item_id, purchased_on, total_paid, qty_entered, unit_entered, qty_base, price_per_base from dimari_purchases order by purchased_on, id');
-  const batchRows = await client.query<{
+  }>(2) };
+  const batchRows = { rows: resultRows<{
     id: string; code: string; made_on: string | Date; supplier_id: string; pcs: number; raw_g: string;
     usable_g: string; used_g: string; chicken_total_cost: string; chicken_cost_per_g: string;
     isian_cost: string; skin_cost: string; estimated: boolean; ingredient_breakdown: Batch['ingredientBreakdown'] | null;
-  }>('select id, code, made_on, supplier_id, pcs, raw_g, usable_g, used_g, chicken_total_cost, chicken_cost_per_g, isian_cost, skin_cost, estimated, ingredient_breakdown from dimari_batches order by made_on, code');
-  const batchRunRows = await client.query<{
+  }>(3) };
+  const batchRunRows = { rows: resultRows<{
     batch_id: string; printed_on: string | Date; pcs: number;
-  }>('select batch_id, printed_on, pcs from dimari_batch_print_runs order by batch_id, ordinal');
-  const draftRows = await client.query<{
+  }>(4) };
+  const draftRows = { rows: resultRows<{
     id: string; created_on: string | Date; made_on: string | Date | null; supplier_id: string; total_cost: string; raw_g: string;
     usable_g: string; used_g: string; qty: Record<string, number>; item_prices: Record<string, number>;
     skin_price: string;
-  }>('select id, created_on, made_on, supplier_id, total_cost, raw_g, usable_g, used_g, qty, item_prices, skin_price from dimari_batch_drafts order by created_on, id');
-  const draftRunRows = await client.query<{
+  }>(5) };
+  const draftRunRows = { rows: resultRows<{
     draft_id: string; printed_on: string | Date; pcs: number;
-  }>('select draft_id, printed_on, pcs from dimari_draft_print_runs order by draft_id, ordinal');
-  const productRows = await client.query<{
+  }>(6) };
+  const productRows = { rows: resultRows<{
     id: string; name: string; price: string; cost: string; category: Product['category']; product_type: Product['productType'];
     image_data: string | null; portion_pcs: number | null; active: boolean; ordinal: number;
-  }>('select id, name, price, cost, category, product_type, image_data, portion_pcs, active, ordinal from dimari_products order by ordinal');
-  const stockRows = await client.query<{ branch: string; product_type: StockProductType; quantity: number }>(
-    'select branch, product_type, quantity from dimari_stock_settings',
-  );
-  const stockHistoryRows = await client.query<{
+  }>(7) };
+  const stockRows = { rows: resultRows<{ branch: string; product_type: StockProductType; quantity: number }>(8) };
+  const stockHistoryRows = { rows: resultRows<{
     id: string; session_id: string | null; branch: string; product_type: StockProductType; restock_date: string | Date;
     previous_quantity: number; quantity: number; recorded_at: string | Date;
-  }>('select id, session_id, branch, product_type, restock_date, previous_quantity, quantity, recorded_at from dimari_stock_history order by recorded_at desc');
-  const cashierSessionRows = await client.query<{
+  }>(9) };
+  const cashierSessionRows = { rows: resultRows<{
     id: string; branch: string; session_date: string | Date; status: CashierSession['status'];
     opening_kukus: number; opening_goreng: number; closing_kukus: number | null; closing_goreng: number | null;
     opened_at: string | Date; closed_at: string | Date | null;
-  }>('select id, branch, session_date, status, opening_kukus, opening_goreng, closing_kukus, closing_goreng, opened_at, closed_at from dimari_cashier_sessions order by session_date desc, branch');
-  const saleRows = await client.query<{
+  }>(10) };
+  const saleRows = { rows: resultRows<{
     id: string; session_id: string | null; sold_on: string | Date; sold_at: string | Date | null; total_revenue: string; total_cost: string;
-    payment_method: 'cash' | 'cashless' | 'transfer' | 'ewallet'; cash_received: string | null; cash_change: string | null;
+    payment_method: 'cash' | 'cashless' | 'transfer' | 'ewallet'; order_platform: Sale['orderPlatform'];
+    cash_received: string | null; cash_change: string | null;
     session_name: string; branch: string; notes: string | null;
-  }>('select id, coalesce(session_id, cashier_session_id) as session_id, sold_on, sold_at, total_revenue, total_cost, payment_method, cash_received, cash_change, session_name, branch, notes from dimari_sales order by sold_on desc, id');
-  const saleItemRows = await client.query<{
+  }>(11) };
+  const saleItemRows = { rows: resultRows<{
     id: string; sale_id: string; product_id: string; quantity: number; unit_price: string; unit_cost: string; subtotal_revenue: string; subtotal_cost: string; add_ons: SaleAddOn[];
-  }>('select id, sale_id, product_id, quantity, unit_price, unit_cost, subtotal_revenue, subtotal_cost, add_ons from dimari_sale_items order by sale_id, id');
+  }>(12) };
 
   const batchRuns = new Map<string, Batch['printRuns']>();
   for (const row of batchRunRows.rows) {
@@ -177,6 +195,7 @@ async function loadFrom(client: PoolClient): Promise<DB> {
       totalRevenue: Number(row.total_revenue),
       totalCost: Number(row.total_cost),
       paymentMethod: row.payment_method === 'cash' ? 'cash' : 'cashless',
+      orderPlatform: row.order_platform,
       ...(row.cash_received !== null ? { cashReceived: Number(row.cash_received) } : {}),
       ...(row.cash_change !== null ? { cashChange: Number(row.cash_change) } : {}),
       sessionName: row.session_name,
@@ -238,8 +257,22 @@ async function persist(
   previousBatchIds: string[],
   previousSaleIds: string[],
   previousProductIds: string[],
+  previousDb?: DB,
 ) {
+  const unchanged = (value: unknown, previousValue: unknown) =>
+    previousValue !== undefined && JSON.stringify(value) === JSON.stringify(previousValue);
+  const previousSuppliers = new Map(previousDb?.suppliers.map((entry) => [entry.id, entry]) ?? []);
+  const previousItems = new Map(previousDb?.items.map((entry) => [entry.id, entry]) ?? []);
+  const previousPurchases = new Map(previousDb?.purchases.map((entry) => [entry.id, entry]) ?? []);
+  const previousBatches = new Map(previousDb?.batches.map((entry) => [entry.id, entry]) ?? []);
+  const previousDrafts = new Map(previousDb?.drafts.map((entry) => [entry.id, entry]) ?? []);
+  const previousProducts = new Map(previousDb?.products.map((entry) => [entry.id, entry]) ?? []);
+  const previousSessions = new Map(previousDb?.cashierSessions.map((entry) => [entry.id, entry]) ?? []);
+  const previousStockHistoryIds = new Set(previousDb?.stockHistory.map((entry) => entry.id) ?? []);
+  const previousSales = new Map(previousDb?.sales.map((entry) => [entry.id, entry]) ?? []);
+
   for (const supplier of db.suppliers) {
+    if (unchanged(supplier, previousSuppliers.get(supplier.id))) continue;
     await client.query(
       `insert into dimari_suppliers (id, name, avg_yield_pct) values ($1, $2, $3)
        on conflict (id) do update set name = excluded.name, avg_yield_pct = excluded.avg_yield_pct`,
@@ -247,6 +280,7 @@ async function persist(
     );
   }
   for (const item of db.items) {
+    if (unchanged(item, previousItems.get(item.id))) continue;
     await client.query(
       `insert into dimari_items (id, name, kind, cost_group, price_per_base, base_price, grams_per_kg_chicken, priced_on)
        values ($1, $2, $3, $4, $5, $6, $7, $8)
@@ -257,6 +291,7 @@ async function persist(
     );
   }
   for (const purchase of db.purchases) {
+    if (unchanged(purchase, previousPurchases.get(purchase.id))) continue;
     await client.query(
       `insert into dimari_purchases (id, item_id, purchased_on, total_paid, qty_entered, unit_entered, qty_base, price_per_base)
        values ($1, $2, $3, $4, $5, $6, $7, $8)
@@ -272,6 +307,7 @@ async function persist(
     await client.query('delete from dimari_batches where id = any($1::text[])', [removedBatchIds]);
   }
   for (const batch of db.batches) {
+    if (unchanged(batch, previousBatches.get(batch.id))) continue;
     await client.query(
       `insert into dimari_batches
        (id, code, made_on, supplier_id, pcs, raw_g, usable_g, used_g, chicken_total_cost, chicken_cost_per_g, isian_cost, skin_cost, estimated, ingredient_breakdown)
@@ -294,6 +330,7 @@ async function persist(
     }
   }
   for (const draft of db.drafts) {
+    if (unchanged(draft, previousDrafts.get(draft.id))) continue;
     await client.query(
       `insert into dimari_batch_drafts (id, created_on, made_on, supplier_id, total_cost, raw_g, usable_g, used_g, qty, item_prices, skin_price)
        values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
@@ -317,6 +354,7 @@ async function persist(
     await client.query('delete from dimari_batch_drafts where id = any($1::uuid[])', [removedIds]);
   }
   for (const product of db.products) {
+    if (unchanged(product, previousProducts.get(product.id))) continue;
     await client.query(
       `insert into dimari_products (id, name, price, cost, portion_pcs, category, product_type, image_data, active, ordinal)
        values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
@@ -329,6 +367,7 @@ async function persist(
   }
   for (const branch of ['Okaz', 'Madusari'] as const) {
     for (const productType of ['dimsum-kukus', 'dimsum-goreng'] as const) {
+      if (previousDb?.stock[branch]?.[productType] === db.stock[branch][productType]) continue;
       await client.query(
         `insert into dimari_stock_settings (branch, product_type, quantity) values ($1, $2, $3)
          on conflict (branch, product_type) do update set quantity = excluded.quantity`,
@@ -337,6 +376,7 @@ async function persist(
     }
   }
   for (const session of db.cashierSessions) {
+    if (unchanged(session, previousSessions.get(session.id))) continue;
     await client.query(
       `insert into dimari_cashier_sessions
        (id, branch, session_date, status, opening_kukus, opening_goreng, closing_kukus, closing_goreng, opened_at, closed_at)
@@ -350,6 +390,7 @@ async function persist(
     );
   }
   for (const history of db.stockHistory) {
+    if (previousStockHistoryIds.has(history.id)) continue;
     await client.query(
       `insert into dimari_stock_history (id, session_id, branch, product_type, restock_date, previous_quantity, quantity, recorded_at)
        values ($1, $2, $3, $4, $5, $6, $7, $8)
@@ -369,17 +410,23 @@ async function persist(
     await client.query('delete from dimari_sales where id = any($1::uuid[])', [removedSaleIds]);
   }
   for (const sale of db.sales) {
-    await client.query(
-      `insert into dimari_sales
-       (id, session_id, sold_on, sold_at, total_revenue, total_cost, payment_method, cash_received, cash_change, session_name, branch, notes)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
-       on conflict (id) do update set sold_on = excluded.sold_on, total_revenue = excluded.total_revenue,
-       total_cost = excluded.total_cost, payment_method = excluded.payment_method,
-       cash_received = excluded.cash_received, cash_change = excluded.cash_change,
-       session_id = excluded.session_id, sold_at = excluded.sold_at, session_name = excluded.session_name, branch = excluded.branch, notes = excluded.notes`,
-      [sale.id, sale.sessionId ?? null, sale.soldOn, sale.soldAt ?? null, sale.totalRevenue, sale.totalCost, sale.paymentMethod,
-        sale.cashReceived ?? null, sale.cashChange ?? null, sale.sessionName, sale.branch, sale.notes ?? null],
-    );
+    const previousSale = previousSales.get(sale.id);
+    const saleFields = ({ items: _items, ...fields }: Sale) => fields;
+    if (!unchanged(saleFields(sale), previousSale && saleFields(previousSale))) {
+      await client.query(
+        `insert into dimari_sales
+         (id, session_id, sold_on, sold_at, total_revenue, total_cost, payment_method, order_platform, cash_received, cash_change, session_name, branch, notes)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+         on conflict (id) do update set sold_on = excluded.sold_on, total_revenue = excluded.total_revenue,
+         total_cost = excluded.total_cost, payment_method = excluded.payment_method,
+         order_platform = excluded.order_platform,
+         cash_received = excluded.cash_received, cash_change = excluded.cash_change,
+         session_id = excluded.session_id, sold_at = excluded.sold_at, session_name = excluded.session_name, branch = excluded.branch, notes = excluded.notes`,
+        [sale.id, sale.sessionId ?? null, sale.soldOn, sale.soldAt ?? null, sale.totalRevenue, sale.totalCost, sale.paymentMethod,
+          sale.orderPlatform, sale.cashReceived ?? null, sale.cashChange ?? null, sale.sessionName, sale.branch, sale.notes ?? null],
+      );
+    }
+    if (unchanged(sale.items, previousSale?.items)) continue;
     await client.query('delete from dimari_sale_items where sale_id = $1', [sale.id]);
     for (const item of sale.items) {
       await client.query(
@@ -415,12 +462,13 @@ export function mutate<T>(fn: (db: DB) => T): Promise<T> {
   return transaction(async (client) => {
     await client.query('select pg_advisory_xact_lock($1)', [734921]);
     const db = await loadFrom(client);
+    const previousDb = structuredClone(db);
     const previousDraftIds = db.drafts.map((draft) => draft.id);
     const previousBatchIds = db.batches.map((batch) => batch.id);
     const previousSaleIds = db.sales.map((sale) => sale.id);
     const previousProductIds = db.products.map((product) => product.id);
     const result = fn(db);
-    await persist(client, db, previousDraftIds, previousBatchIds, previousSaleIds, previousProductIds);
+    await persist(client, db, previousDraftIds, previousBatchIds, previousSaleIds, previousProductIds, previousDb);
     return result;
   });
 }

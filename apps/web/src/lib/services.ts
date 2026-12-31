@@ -378,6 +378,7 @@ export interface SaleInput {
   sessionId: string;
   soldOn?: string;
   paymentMethod: Sale['paymentMethod'];
+  orderPlatform?: Sale['orderPlatform'];
   cashReceived?: number;
   sessionName: string;
   branch: string;
@@ -508,6 +509,10 @@ export function recordSale(db: DB, i: SaleInput): Sale {
   if (!session || session.status !== 'open' || session.branch !== i.branch || session.sessionDate !== soldOn) {
     throw new UserError('Tidak ada sesi kasir yang aktif untuk cabang dan tanggal ini');
   }
+  if (i.orderPlatform && i.orderPlatform !== 'direct' &&
+    (i.paymentMethod !== 'cashless' || i.cashReceived !== undefined)) {
+    throw new UserError('Pesanan GrabFood dan ShopeeFood harus Cashless tanpa input uang diterima');
+  }
   const saleId = randomUUID();
   let totalRevenue = 0;
   let totalCost = 0;
@@ -584,6 +589,7 @@ export function recordSale(db: DB, i: SaleInput): Sale {
     totalRevenue,
     totalCost,
     paymentMethod: i.paymentMethod,
+    orderPlatform: i.orderPlatform ?? 'direct',
     ...(i.paymentMethod === 'cash' && cashReceived !== undefined ? {
       cashReceived,
       cashChange: cashReceived - totalRevenue,

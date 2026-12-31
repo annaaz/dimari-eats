@@ -285,18 +285,41 @@ test('standalone add-on sales do not decrease dimsum stock', () => {
   setProductStock(db, { branch: 'Okaz', productType: 'dimsum-goreng', quantity: 7, restockDate: '2026-12-28' });
   const session = startCashierSession(db, { branch: 'Okaz', sessionDate: '2026-12-28' });
 
-  recordSale(db, {
+  const sale = recordSale(db, {
     sessionId: session.id,
     soldOn: '2026-12-28',
-    paymentMethod: 'cash',
-    cashReceived: 15000,
+    paymentMethod: 'cashless',
+    orderPlatform: 'grabfood',
     sessionName: 'Sesi Harian',
     branch: 'Okaz',
     items: [{ productId: sauce.id, quantity: 3 }],
   });
 
+  assert.equal(sale.orderPlatform, 'grabfood');
   assert.equal(db.stock.Okaz['dimsum-kukus'], 12);
   assert.equal(db.stock.Okaz['dimsum-goreng'], 7);
+});
+
+test('GrabFood transactions reject cash tender fields', () => {
+  const db = seedDb();
+  const sauce = addProduct(db, {
+    name: 'Saus Grab Cash Validation',
+    price: 5000,
+    cost: 1000,
+    category: 'add-ons',
+  });
+  const session = startCashierSession(db, { branch: 'Okaz', sessionDate: '2026-12-28' });
+
+  assert.throws(() => recordSale(db, {
+    sessionId: session.id,
+    soldOn: '2026-12-28',
+    paymentMethod: 'cash',
+    cashReceived: 5000,
+    orderPlatform: 'grabfood',
+    sessionName: 'Sesi Harian',
+    branch: 'Okaz',
+    items: [{ productId: sauce.id, quantity: 1 }],
+  }), /GrabFood dan ShopeeFood harus Cashless/);
 });
 
 test('product catalog: general stock decreases after sale', () => {

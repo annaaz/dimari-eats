@@ -236,6 +236,7 @@ const saleSchema = z.object({
   sessionId: z.string().uuid('Sesi kasir tidak valid'),
   soldOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Tanggal penjualan tidak valid').optional(),
   paymentMethod: z.enum(['cash', 'cashless']),
+  orderPlatform: z.enum(['direct', 'grabfood', 'shopeefood']).default('direct'),
   cashReceived: z.number().int('Uang yang diterima harus bilangan bulat').nonnegative().optional(),
   sessionName: z.string().trim().min(1, 'Isi nama sesi').max(60),
   branch: z.string().trim().min(1, 'Isi nama branch').max(60),
@@ -246,6 +247,21 @@ const saleSchema = z.object({
     freeAddOnId: z.string().min(1).optional(),
     paidAddOnIds: z.array(z.string().min(1)).max(20).optional(),
   })).min(1, 'Pilih minimal satu produk'),
+}).superRefine((sale, context) => {
+  if (sale.orderPlatform !== 'direct' && sale.paymentMethod !== 'cashless') {
+    context.addIssue({
+      code: 'custom',
+      path: ['paymentMethod'],
+      message: 'Pesanan GrabFood dan ShopeeFood harus menggunakan pembayaran Cashless',
+    });
+  }
+  if (sale.orderPlatform !== 'direct' && sale.cashReceived !== undefined) {
+    context.addIssue({
+      code: 'custom',
+      path: ['cashReceived'],
+      message: 'Pesanan GrabFood dan ShopeeFood tidak menggunakan input uang diterima',
+    });
+  }
 });
 export async function addProductAction(raw: unknown) {
   try {
